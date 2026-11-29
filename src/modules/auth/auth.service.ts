@@ -100,16 +100,16 @@ export async function forgotPassword(email: string): Promise<string | null> {
 }
 
 export async function resetPassword(token: string, newPassword: string) {
-  const hash = crypto.createHash('sha256').update(token).digest('hex');
-  const user = await UserModel.findOne({ resetPasswordToken: hash, isDeleted: false });
-  if (!user || !user.resetPasswordExpires || user.resetPasswordExpires.getTime() < Date.now()) {
-    throw AppError.validation('Reset token is invalid or expired');
-  }
-  user.passwordHash = await hashPassword(newPassword);
-  user.passwordChangedAt = new Date();
-  user.resetPasswordToken = null;
-  user.resetPasswordExpires = null;
-  await user.save();
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const passwordHash = await hashPassword(newPassword);
+  // Single atomic claim: the token must match and be unexpired, and is cleared in
+  // the same write, so it can be used exactly once even under concurrent requests.
+  const user = await UserModel.findOneAndUpdate(
+    { resetPasswordToken: tokenHash, resetPasswordExpires: { $gt: new Date() }, isDeleted: false },
+    { $set: { passwordHash, passwordChangedAt: new Date(), resetPasswordToken: null, resetPasswordExpires: null } },
+    { new: true },
+  );
+  if (!user) throw AppError.validation('Reset token is invalid or expired');
   await revokeAllUserTokens(String(user._id));
 }
 
