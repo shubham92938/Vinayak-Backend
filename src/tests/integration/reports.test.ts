@@ -47,9 +47,13 @@ describeDb('reports, dashboard, exports, notifications', () => {
     expect((await sa.get(`/firms/${SVA}/transactions?pageSize=5`)).body.data.length).toBeLessThanOrEqual(5);
   });
 
-  it('notifications are listed per firm', async () => {
+  it('notifications are listed per user and firm, with an unread count', async () => {
     const res = await ias.get(`/firms/${IAS}/notifications`);
     expect(res.status).toBe(200);
-    expect(res.body.data.every((n: any) => n.firmId === IAS)).toBe(true);
+    expect(Array.isArray(res.body.data.notifications)).toBe(true);
+    expect(res.body.data.unread).toBeTypeOf('number');
+    const iasIds = new Set(res.body.data.notifications.map((n: any) => n.id));
+    const sva = await sa.get(`/firms/${SVA}/notifications`);
+    expect(sva.body.data.notifications.some((n: any) => iasIds.has(n.id))).toBe(false);
   });
 });

@@ -5529,23 +5529,11 @@ paths:
     get:
       tags:
         - Notifications
-      summary: List notifications
+      summary: Current user's notifications in this firm
       parameters:
         - $ref: "#/components/parameters/firmId"
         - $ref: "#/components/parameters/page"
         - $ref: "#/components/parameters/pageSize"
-        - $ref: "#/components/parameters/search"
-        - $ref: "#/components/parameters/sortBy"
-        - $ref: "#/components/parameters/sortOrder"
-        - $ref: "#/components/parameters/fromDate"
-        - $ref: "#/components/parameters/toDate"
-        - name: read
-          in: query
-          schema:
-            type: string
-            enum:
-              - "true"
-              - "false"
       responses:
         "200":
           description: OK
@@ -5553,18 +5541,18 @@ paths:
             application/json:
               schema:
                 type: object
-                required:
-                  - success
-                  - data
                 properties:
                   success:
                     type: boolean
-                    enum:
-                      - true
                   data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Notification"
+                    type: object
+                    properties:
+                      notifications:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Notification"
+                      unread:
+                        type: integer
                   meta:
                     $ref: "#/components/schemas/PageMeta"
                   requestId:
@@ -5601,7 +5589,15 @@ paths:
                     enum:
                       - true
                   data:
-                    $ref: "#/components/schemas/Notification"
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      read:
+                        type: boolean
+                      readAt:
+                        type: string
+                        format: date-time
                   requestId:
                     type: string
         "400":
@@ -5637,8 +5633,8 @@ paths:
                   data:
                     type: object
                     properties:
-                      updated:
-                        type: integer
+                      success:
+                        type: boolean
                   requestId:
                     type: string
         "400":
@@ -8072,20 +8068,6 @@ components:
       properties:
         id:
           type: string
-          readOnly: true
-          example: sva-prod-01
-        firmId:
-          type: string
-          readOnly: true
-          example: shree-vinayak-agency
-        createdAt:
-          type: string
-          format: date-time
-          readOnly: true
-        updatedAt:
-          type: string
-          format: date-time
-          readOnly: true
         type:
           type: string
         title:
@@ -8094,8 +8076,17 @@ components:
           type: string
         read:
           type: boolean
-        link:
+        readAt:
           type: string
+          format: date-time
+          nullable: true
+        referenceType:
+          type: string
+        referenceId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
     Generic:
       type: object
       additionalProperties: true

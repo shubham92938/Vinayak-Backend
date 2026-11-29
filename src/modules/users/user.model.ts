@@ -44,6 +44,11 @@ const userSchema = new Schema<IUser>(
     avatar: { type: ImageMetaSchema, default: null },
     lastLoginAt: { type: Date, default: null },
     passwordChangedAt: { type: Date, default: null },
+    // Secrets are stored hashed and never selected by default.
+    resetPasswordToken: { type: String, default: null, select: false },
+    resetPasswordExpires: { type: Date, default: null, select: false },
+    emailVerificationToken: { type: String, default: null, select: false },
+    emailVerified: { type: Boolean, default: false },
     ...baseGlobalFields,
   },
   { timestamps: true },
@@ -52,5 +57,6 @@ const userSchema = new Schema<IUser>(
 userSchema.index({ firmId: 1, role: 1 });
 userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ firmAccessIds: 1 });
+userSchema.index({ resetPasswordToken: 1 }, { sparse: true });
 
 export const UserModel: Model<IUser> = mongoose.models.User || mongoose.model<IUser>('User', userSchema);

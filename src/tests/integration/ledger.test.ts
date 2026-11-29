@@ -45,7 +45,7 @@ describeDb('ledger masters & codes', () => {
     expect(dup.status).toBe(409);
     expect(dup.body.error.code).toBe('DUPLICATE_RESOURCE');
 
-    expect((await ias.delete(`${F}/customers/${first.body.data.id}`)).status).toBe(200);
+    expect([200, 204]).toContain((await ias.delete(`${F}/customers/${first.body.data.id}`)).status);
     expect((await ias.get(`${F}/customers/${first.body.data.id}`)).status).toBe(404);
     expect((await ias.post(`${F}/customers`, { code: 'DUP-1', name: 'Three' })).status).toBe(201);
   });

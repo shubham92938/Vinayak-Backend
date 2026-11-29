@@ -94,7 +94,8 @@ router.post(
   asyncHandler(async (req: Request, res: Response) => {
     const token = await forgotPassword(req.body.email);
     // In development we return the token to allow testing; never do this in production.
-    ok(res, { success: true, ...(env.NODE_ENV !== 'production' ? { resetToken: token } : {}) });
+    // The token is exposed only outside production, to make local testing possible.
+    ok(res, { success: true, ...(token && env.NODE_ENV !== 'production' ? { resetToken: token } : {}) });
   }),
 );
 
