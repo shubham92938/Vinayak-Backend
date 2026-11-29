@@ -47,3 +47,14 @@ describe('permissions', () => {
     expect(hasPermission(m, 'f1', { module: 'Vendors', action: 'create' })).toBe(true);
   });
 });
+
+describe('viewer defaults', () => {
+  it('cannot see the user directory', () => {
+    const v: AuthUser = {
+      id: 'v', name: 'V', email: 'v@x', role: 'viewer', status: 'active', firmId: 'f1', firmAccessIds: ['f1'],
+      permissions: defaultPermissionsForRole('viewer'), firmPermissions: {}, dataPermissions: {},
+    };
+    expect(hasPermission(v, 'f1', { module: 'Users & Permissions', action: 'view' })).toBe(false);
+    expect(hasPermission(v, 'f1', { module: 'Reports', action: 'view' })).toBe(true);
+  });
+});

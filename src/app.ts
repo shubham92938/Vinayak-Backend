@@ -87,6 +87,17 @@ export function createApp() {
     app.use(env.API_PREFIX, rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false, message: rateLimitBody('Too many requests, please slow down') }));
     const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: true, legacyHeaders: false, message: rateLimitBody('Too many attempts, please try again later') });
     app.use(`${env.API_PREFIX}/auth/login`, authLimiter);
+    // Per-account limiter (body is already parsed): slows distributed brute force on one email.
+    const loginAccountLimiter = rateLimit({
+      windowMs: 15 * 60_000,
+      limit: 10,
+      standardHeaders: true,
+      legacyHeaders: false,
+      skipSuccessfulRequests: true,
+      keyGenerator: (req) => `login:${String(req.body?.email ?? '').trim().toLowerCase()}`,
+      message: rateLimitBody('Too many failed attempts for this account, please try again later'),
+    });
+    app.post(`${env.API_PREFIX}/auth/login`, loginAccountLimiter);
     app.use(`${env.API_PREFIX}/auth/register`, authLimiter);
     app.use(`${env.API_PREFIX}/auth/forgot-password`, authLimiter);
     app.use(`${env.API_PREFIX}/auth/reset-password`, authLimiter);

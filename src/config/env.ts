@@ -83,8 +83,27 @@ export type Env = z.infer<typeof schema>;
 
 export const env: Env = parsed.data;
 
+// ---- Production hardening: refuse to boot with unsafe settings ----
+if (env.NODE_ENV === 'production') {
+  const problems: string[] = [];
+  if (env.JWT_ACCESS_SECRET.length < 32) problems.push('JWT_ACCESS_SECRET must be at least 32 characters in production');
+  if (env.JWT_REFRESH_SECRET.length < 32) problems.push('JWT_REFRESH_SECRET must be at least 32 characters in production');
+  if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) problems.push('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ');
+  if (env.COOKIE_SECURE !== 'true') problems.push('COOKIE_SECURE must be "true" in production (HTTPS only refresh cookie)');
+  if (problems.length) {
+    // eslint-disable-next-line no-console
+    console.error(`\n[env] Unsafe production configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}\n`);
+    throw new Error('Environment validation failed');
+  }
+}
+
 export const firebaseConfigured = Boolean(
   env.FIREBASE_PROJECT_ID && env.FIREBASE_CLIENT_EMAIL && env.FIREBASE_PRIVATE_KEY && env.FIREBASE_STORAGE_BUCKET,
 );
 
 export const cookieSecure = env.COOKIE_SECURE === 'true';
+
+if (env.NODE_ENV === 'production' && !firebaseConfigured) {
+  // eslint-disable-next-line no-console
+  console.warn('[env] Firebase Storage is not configured: uploads fall back to local disk, which is not suitable for multi-instance production deployments.');
+}

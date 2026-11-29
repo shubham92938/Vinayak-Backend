@@ -238,7 +238,8 @@ const ROLE_DEFAULTS: Record<Role, string[]> = {
     'Notifications:view:all',
     'Reports:view:all',
   ],
-  viewer: MODULES.map((m) => permissionString(m, 'view', 'all')),
+  // Read-only business data; no access to the user directory or settings.
+  viewer: MODULES.filter((m) => m !== 'Users & Permissions' && m !== 'Settings').map((m) => permissionString(m, 'view', 'all')),
 };
 
 export function defaultPermissionsForRole(role: Role): string[] {
