@@ -31,6 +31,8 @@ export interface ISalesOrder extends Document {
   expectedDelivery?: Date | null;
   fulfilledQty: number;
   fulfilledItems: { productId: string; quantity: number }[];
+  convertedSaleId: string | null;
+  convertedAt: Date | null;
   notes: string;
   createdBy: string;
   updatedBy: string;
@@ -75,6 +77,8 @@ const salesOrderSchema = new Schema<ISalesOrder>(
     },
     expectedDelivery: { type: Date, default: null },
     fulfilledQty: { type: Number, default: 0 },
+    convertedSaleId: { type: String, default: null },
+    convertedAt: { type: Date, default: null },
     fulfilledItems: { type: [{ productId: String, quantity: Number }], default: [] },
     notes: { type: String, default: '' },
   },

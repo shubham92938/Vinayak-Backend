@@ -10,7 +10,6 @@ import { customerRepository } from '../customers/customer.repository.js';
 import { salesOrderRepository, SALES_ORDER_SER_OPT } from './sales-order.repository.js';
 import { saleRepository } from '../sales/sale.repository.js';
 import { createSale } from '../sales/sale.service.js';
-import { resolveImageUrl } from '../uploads/upload.service.js';
 import { serialize } from '../../common/utils/serialize.js';
 import { AuthUser } from '../../common/permissions/index.js';
 
@@ -32,7 +31,7 @@ async function buildItems(firmId: string, items: any[]) {
       price: toPaise(price),
       taxPct: it.taxPct ?? 0,
       lineTotal: calc.lineTotal,
-      image: product.image ? await resolveImageUrl(product.image) : null,
+      image: product.image?.storagePath ?? null, // storage path; URLs are signed on read
     });
   }
   return { lineItems, lineResults };
@@ -83,15 +82,18 @@ export async function fulfillSalesOrder(firmId: string, id: string, user: AuthUs
     if (order.status === 'Cancelled') throw AppError.invalidStatusTransition('Cannot fulfill a cancelled order');
     if (order.status === 'Draft') throw AppError.invalidStatusTransition('Confirm the order before fulfilling');
 
-    const fulfilledMap = new Map<string, number>();
-    order.fulfilledItems.forEach((f) => fulfilledMap.set(f.productId, (fulfilledMap.get(f.productId) ?? 0) + f.quantity));
+    if (order.convertedSaleId) throw AppError.invalidStatusTransition('Order has already been converted to a sale');
 
-    for (const fi of body.items) {
-      const oi = order.items.find((i) => i.productId === fi.productId);
-      if (!oi) throw AppError.notFound(`Product ${fi.productId} is not on this order`);
-      const remaining = oi.quantity - (fulfilledMap.get(fi.productId) ?? 0);
-      if (fi.quantity > remaining) {
-        throw AppError.validation(`Cannot fulfill ${fi.quantity}; only ${remaining} remaining for ${oi.name}`);
+    const remainingMap = remainingByProduct(order);
+    // Sum requested quantities per product so duplicate lines can't bypass the limit.
+    const requested = new Map<string, number>();
+    for (const fi of body.items) requested.set(fi.productId, (requested.get(fi.productId) ?? 0) + fi.quantity);
+    for (const [productId, qty] of requested) {
+      if (!remainingMap.has(productId)) throw AppError.notFound(`Product ${productId} is not on this order`);
+      const remaining = remainingMap.get(productId)!;
+      if (qty > remaining) {
+        const name = order.items.find((i) => i.productId === productId)?.name ?? productId;
+        throw AppError.validation(`Cannot fulfill ${qty}; only ${remaining} remaining for ${name}`);
       }
     }
 
@@ -132,35 +134,102 @@ export async function cancelSalesOrder(firmId: string, id: string) {
   const doc = await salesOrderRepository.findById(firmId, id);
   if (!doc) throw AppError.notFound('Sales order not found');
   if (doc.status === 'Cancelled') throw AppError.invalidStatusTransition('Order already cancelled');
+  if (doc.convertedSaleId) throw AppError.invalidStatusTransition('Order was converted to a sale; cancel the sale instead');
   if (doc.fulfilledQty > 0) throw AppError.validation('Reverse fulfillments before cancelling');
   const updated = await salesOrderRepository.update(firmId, id, { status: 'Cancelled' });
   return serialize(updated, SALES_ORDER_SER_OPT);
 }
 
-export async function convertSalesOrderToSale(firmId: string, id: string, user: AuthUser) {
-  const order = await salesOrderRepository.findById(firmId, id);
-  if (!order) throw AppError.notFound('Sales order not found');
-  if (order.status === 'Cancelled') throw AppError.invalidStatusTransition('Cannot convert a cancelled order');
-  if (!['Confirmed', 'Partially Fulfilled', 'Fulfilled'].includes(order.status)) {
-    throw AppError.invalidStatusTransition('Confirm the order before converting to a sale');
-  }
-  const sale = await createSale({
-    firmId,
-    user,
-    customerId: order.customerId,
-    type: 'Invoice',
-    items: order.items.map((i) => ({
-      productId: i.productId,
-      quantity: i.quantity,
-      price: i.price / 100,
-      buyingPrice: 0,
-      taxPct: i.taxPct,
-    })),
-    discount: order.discount / 100,
-    advance: order.advance / 100,
-    paymentMode: order.paymentMode,
-    notes: `Converted from Sales Order ${order.number}. ${order.notes ?? ''}`,
-    skipStock: true,
+/** Ordered minus already-fulfilled quantity, per product (order lines may repeat a product). */
+function remainingByProduct(order: { items: { productId: string; quantity: number }[]; fulfilledItems: { productId: string; quantity: number }[] }) {
+  const m = new Map<string, number>();
+  for (const i of order.items) m.set(i.productId, (m.get(i.productId) ?? 0) + i.quantity);
+  for (const f of order.fulfilledItems) m.set(f.productId, (m.get(f.productId) ?? 0) - f.quantity);
+  return m;
+}
+
+/**
+ * Convert a confirmed sales order into an invoice, atomically:
+ *  - the order is claimed with a conditional update, so it converts exactly once
+ *  - any not-yet-fulfilled quantity is deducted from stock (fulfilled quantity
+ *    already left stock via /fulfill)
+ *  - the invoice is created in the same transaction and linked via convertedSaleId
+ * If the order carries an advance, `advanceAccountId` must say where it was received.
+ */
+export async function convertSalesOrderToSale(
+  firmId: string,
+  id: string,
+  user: AuthUser,
+  opts: { advanceAccountId?: string } = {},
+) {
+  return withTransaction(async (session) => {
+    const order = await salesOrderRepository.findById(firmId, id, session);
+    if (!order) throw AppError.notFound('Sales order not found');
+    if (order.status === 'Cancelled') throw AppError.invalidStatusTransition('Cannot convert a cancelled order');
+    if (order.convertedSaleId) throw AppError.invalidStatusTransition('Order has already been converted to a sale');
+    if (!['Confirmed', 'Partially Fulfilled', 'Fulfilled'].includes(order.status)) {
+      throw AppError.invalidStatusTransition('Confirm the order before converting to a sale');
+    }
+    if (order.advance > 0 && !opts.advanceAccountId) {
+      throw AppError.validation('advanceAccountId is required to record the order advance');
+    }
+
+    const claimed = await salesOrderRepository.modelRef.findOneAndUpdate(
+      { _id: order._id, firmId, isDeleted: false, convertedSaleId: null },
+      { $set: { convertedSaleId: 'pending', convertedAt: new Date() } },
+      { new: true, session },
+    );
+    if (!claimed) throw AppError.invalidStatusTransition('Order has already been converted to a sale');
+
+    for (const [productId, remaining] of remainingByProduct(order)) {
+      if (remaining <= 0) continue;
+      await moveStock(firmId, user.id, {
+        productId,
+        delta: -remaining,
+        type: 'stock_out',
+        referenceType: 'sales_order_convert',
+        referenceId: String(order._id),
+        notes: `Converted ${order.number}`,
+        respectTracking: true,
+      }, session);
+    }
+
+    const sale: any = await createSale(
+      {
+        firmId,
+        user,
+        customerId: order.customerId,
+        type: 'Invoice',
+        items: order.items.map((i) => ({
+          productId: i.productId,
+          quantity: i.quantity,
+          price: i.price / 100,
+          taxPct: i.taxPct,
+        })),
+        discount: order.discount / 100,
+        advance: order.advance / 100,
+        advanceAccountId: opts.advanceAccountId,
+        paymentMode: order.paymentMode,
+        notes: `Converted from Sales Order ${order.number}. ${order.notes ?? ''}`.trim(),
+        skipStock: true, // handled above
+      },
+      session,
+    );
+
+    const fullFulfilled = [...remainingByProduct({ items: order.items, fulfilledItems: [] })].map(([productId, quantity]) => ({ productId, quantity }));
+    await salesOrderRepository.modelRef.updateOne(
+      { _id: order._id, firmId },
+      {
+        $set: {
+          convertedSaleId: sale.id,
+          status: 'Fulfilled',
+          fulfilledItems: fullFulfilled,
+          fulfilledQty: fullFulfilled.reduce((t, f) => t + f.quantity, 0),
+          updatedAt: new Date(),
+        },
+      },
+      { session },
+    );
+    return sale;
   });
-  return sale;
 }

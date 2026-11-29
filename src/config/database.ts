@@ -86,3 +86,14 @@ export async function withTransaction<T>(fn: (session: mongoose.ClientSession) =
     await session.endSession();
   }
 }
+
+/**
+ * Join an existing transaction when `session` is given (composite workflows,
+ * e.g. sales-order → sale conversion), otherwise start a new one.
+ */
+export function runInTransaction<T>(
+  session: mongoose.ClientSession | undefined,
+  fn: (session: mongoose.ClientSession) => Promise<T>,
+): Promise<T> {
+  return session ? fn(session) : withTransaction(fn);
+}

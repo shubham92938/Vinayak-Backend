@@ -6,7 +6,6 @@ import { productRepository } from '../products/product.repository.js';
 import { customerRepository } from '../customers/customer.repository.js';
 import { quotationRepository, QUOTATION_SER_OPT } from './quotation.repository.js';
 import { salesOrderRepository } from '../sales-orders/sales-order.repository.js';
-import { resolveImageUrl } from '../uploads/upload.service.js';
 import { serialize } from '../../common/utils/serialize.js';
 import { AuthUser } from '../../common/permissions/index.js';
 
@@ -28,7 +27,7 @@ async function buildItems(firmId: string, items: any[]) {
       price: toPaise(price),
       taxPct: it.taxPct ?? 0,
       lineTotal: calc.lineTotal,
-      image: product.image ? await resolveImageUrl(product.image) : null,
+      image: product.image?.storagePath ?? null, // storage path; URLs are signed on read
     });
   }
   return { lineItems, lineResults };

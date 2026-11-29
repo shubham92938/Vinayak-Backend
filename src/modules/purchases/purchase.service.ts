@@ -10,7 +10,6 @@ import { vendorRepository } from '../vendors/vendor.repository.js';
 import { accountRepository } from '../accounts/account.repository.js';
 import { transactionRepository } from '../transactions/transaction.repository.js';
 import { purchaseRepository, PURCHASE_SER_OPT } from './purchase.repository.js';
-import { resolveImageUrl } from '../uploads/upload.service.js';
 import { serialize } from '../../common/utils/serialize.js';
 import { AuthUser } from '../../common/permissions/index.js';
 
@@ -52,7 +51,7 @@ export async function createPurchase(input: CreatePurchaseInput) {
       price: toPaise(price),
       taxPct: it.taxPct ?? 0,
       lineTotal: calc.lineTotal,
-      image: product.image ? await resolveImageUrl(product.image) : null,
+      image: product.image?.storagePath ?? null, // storage path; URLs are signed on read
     });
     stockUpdates.push({ productId: product.id, before: product.quantity, after: product.quantity + it.quantity });
   }

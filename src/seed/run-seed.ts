@@ -26,12 +26,14 @@ import { PriceListModel } from '../modules/price-lists/price-list.model.js';
 import { AuditLogModel } from '../modules/audit/audit.model.js';
 import { RefreshTokenModel } from '../modules/auth/refresh-token.model.js';
 import { NumberCounterModel } from '../common/services/numbering.js';
+import { IdempotencyModel } from '../middleware/idempotency.middleware.js';
 
-const ALL_MODELS: Model<any>[] = [
+export const ALL_MODELS: Model<any>[] = [
   FirmModel, UserModel, CategoryModel, ProductModel, CustomerModel, VendorModel, AccountModel,
   SaleModel, PurchaseModel, PurchaseOrderModel, SalesOrderModel, QuotationModel,
   PaymentInModel, PaymentOutModel, ExpenseModel, FundTransferModel, TransactionModel,
   StockMovementModel, NotificationModel, PriceListModel, AuditLogModel, RefreshTokenModel, NumberCounterModel,
+  IdempotencyModel,
 ];
 
 export interface SeedOptions {

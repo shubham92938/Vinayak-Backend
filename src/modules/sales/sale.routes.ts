@@ -1,3 +1,4 @@
+import { resolveImageUrl } from '../uploads/upload.service.js';
 import { Router, Request, Response } from 'express';
 import { asyncHandler } from '../../middleware/async-handler.js';
 import { validateRequest } from '../../middleware/validation.middleware.js';
@@ -16,6 +17,24 @@ import { toPaise } from '../../common/money/index.js';
 
 function shapeSale(data: any) {
   if (data?.items) data.items.forEach((i: any) => (i.qty = i.quantity));
+  return data;
+}
+
+/**
+ * Line items store the product image *storage path* (signed URLs expire, so they
+ * are never persisted). Resolve fresh short-lived URLs for single-document reads.
+ */
+async function withItemImageUrls(data: any) {
+  if (!Array.isArray(data?.items)) return data;
+  await Promise.all(
+    data.items.map(async (i: any) => {
+      if (typeof i.image === 'string' && i.image && !/^https?:\/\//.test(i.image)) {
+        i.imageUrl = await resolveImageUrl({ storagePath: i.image } as any);
+      } else {
+        i.imageUrl = i.image ?? null;
+      }
+    }),
+  );
   return data;
 }
 
@@ -64,7 +83,7 @@ router.get(
   asyncHandler(async (req: Request, res: Response) => {
     const doc = await saleRepository.findById(req.firmId!, req.params.id);
     if (!doc) throw AppError.notFound('Sale not found');
-    ok(res, shapeSale(serialize(doc, SALE_SER_OPT)));
+    ok(res, await withItemImageUrls(shapeSale(serialize(doc, SALE_SER_OPT))));
   }),
 );
 
@@ -148,7 +167,7 @@ router.get(
     if (!doc) throw AppError.notFound('Sale not found');
     const firm = await FirmModel.findOne({ _id: req.firmId!, isDeleted: false });
     ok(res, {
-      sale: shapeSale(serialize(doc, SALE_SER_OPT)),
+      sale: await withItemImageUrls(shapeSale(serialize(doc, SALE_SER_OPT))),
       firm: firm ? serialize(firm) : null,
     });
   }),

@@ -136,7 +136,8 @@ router.post(
   '/:id/convert-to-sale',
   requireModulePermission('Sales Orders', 'edit'),
   asyncHandler(async (req: Request, res: Response) => {
-    const sale = await convertSalesOrderToSale(req.firmId!, req.params.id, req.user!);
+    const advanceAccountId = typeof req.body?.advanceAccountId === 'string' ? req.body.advanceAccountId : undefined;
+    const sale = await convertSalesOrderToSale(req.firmId!, req.params.id, req.user!, { advanceAccountId });
     ok(res, sale, 201);
   }),
 );

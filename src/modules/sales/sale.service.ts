@@ -1,7 +1,8 @@
 import { moveStock } from '../inventory/inventory.service.js';
 import mongoose from 'mongoose';
 import { AppError } from '../../common/http/errors.js';
-import { withTransaction } from '../../config/database.js';
+import { withTransaction, runInTransaction } from '../../config/database.js';
+import type { ClientSession } from 'mongoose';
 import { getFinancialYear } from '../../common/utils/financial-year.js';
 import { generateDocumentNumber } from '../../common/services/numbering.js';
 import { computeLineTotalPaise, computeDocumentTotalsPaise, toPaise } from '../../common/money/index.js';
@@ -12,7 +13,6 @@ import { accountRepository } from '../accounts/account.repository.js';
 import { transactionRepository } from '../transactions/transaction.repository.js';
 import { saleRepository } from './sale.repository.js';
 import { SALE_SER_OPT } from './sale.repository.js';
-import { resolveImageUrl } from '../uploads/upload.service.js';
 import { serialize } from '../../common/utils/serialize.js';
 import { AuthUser } from '../../common/permissions/index.js';
 
@@ -25,7 +25,6 @@ export interface CreateSaleInput {
     productId: string;
     quantity: number;
     price?: number;
-    buyingPrice?: number;
     taxPct?: number;
     discount?: number;
   }[];
@@ -41,20 +40,20 @@ export interface CreateSaleInput {
   skipStock?: boolean;
 }
 
-export async function createSale(input: CreateSaleInput) {
+export async function createSale(input: CreateSaleInput, outerSession?: ClientSession) {
   const { firmId, user } = input;
   // Validate customer ownership.
-  const customer = await customerRepository.findById(firmId, input.customerId);
+  const customer = await customerRepository.findById(firmId, input.customerId, outerSession);
   if (!customer) throw AppError.notFound('Customer does not belong to this firm');
 
   // Build & validate line items, snapshot product data.
   const lineItems: any[] = [];
-  const stockUpdates: { productId: string; before: number; after: number }[] = [];
+  const stockUpdates: { productId: string; quantity: number }[] = [];
   const lineResults: any[] = [];
 
   for (const it of input.items) {
     if (!(Number(it.quantity) > 0)) throw AppError.validation('Item quantity must be greater than zero');
-    const product = await productRepository.findById(firmId, it.productId);
+    const product = await productRepository.findById(firmId, it.productId, outerSession);
     if (!product) throw AppError.notFound(`Product ${it.productId} does not belong to this firm`);
     const price = it.price ?? product.sellingPrice / 100;
     const buyingPrice = product.buyingPrice / 100; // cost snapshot always from the product master
@@ -76,7 +75,7 @@ export async function createSale(input: CreateSaleInput) {
       lineTotal: calc.lineTotal,
       image: product.image?.storagePath ?? null, // storage reference; signed URLs expire, so never persist them
     });
-    stockUpdates.push({ productId: product.id, before: product.quantity, after: product.quantity - it.quantity });
+    stockUpdates.push({ productId: product.id, quantity: it.quantity });
   }
 
   const totals = computeDocumentTotalsPaise({ items: lineResults, discount: input.discount ?? 0 });
@@ -90,7 +89,7 @@ export async function createSale(input: CreateSaleInput) {
   const isInvoice = (input.type ?? 'Invoice') === 'Invoice';
   const skipStock = input.skipStock === true;
   const fy = getFinancialYear(new Date(input.saleDate ?? new Date()));
-  const result = await withTransaction(async (session) => {
+  const result = await runInTransaction(outerSession, async (session) => {
     // Numbering inside the transaction: an aborted write rolls the counter back.
     const number = await generateDocumentNumber({ firmId, type: 'sale', prefix: 'INV', financialYear: fy, session });
     const sale = await saleRepository.modelRef.create(
@@ -135,7 +134,7 @@ export async function createSale(input: CreateSaleInput) {
       for (const su of stockUpdates) {
         await moveStock(firmId, user.id, {
           productId: su.productId,
-          delta: -(su.before - su.after),
+          delta: -su.quantity,
           type: 'stock_out',
           referenceType: 'sale',
           referenceId: String(sale._id),
