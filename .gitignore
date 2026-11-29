@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Environment & secrets - NEVER COMMIT
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+service-account*.json
+firebase*.json
+
+# Logs
+/logs/
+*.log
+npm-debug.log*
+
+# Editor & OS
+.vscode/
+.idea/
+.DS_Store
+
+# Test artifacts
+coverage/
+.mongodb-binaries/
+
+# Uploads cache
+/uploads/
+/tmp/
+
+# Test reports
+test-results.json
