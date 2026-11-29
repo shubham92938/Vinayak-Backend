@@ -12,7 +12,7 @@ import { transactionRepository } from '../transactions/transaction.repository.js
 import { SaleModel } from '../sales/sale.model.js';
 import { PurchaseModel } from '../purchases/purchase.model.js';
 import { ExpenseModel } from './models.js';
-import { createPaymentIn, createPaymentOut, createExpense, createFundTransfer, recordSalePayment, recordPurchasePayment } from './finance.service.js';
+import { createPaymentIn, createPaymentOut, createExpense, createFundTransfer, cancelExpense, recordSalePayment, recordPurchasePayment } from './finance.service.js';
 import { saleRepository } from '../sales/sale.repository.js';
 import { purchaseRepository } from '../purchases/purchase.repository.js';
 import { toRupees } from '../../common/money/index.js';
@@ -46,6 +46,14 @@ const expenseSchema = z.object({
   accountId: z.string().min(1),
   expenseDate: z.string().datetime().optional().or(z.string().optional()),
   notes: z.string().max(2000).optional().default(''),
+});
+
+const expenseUpdateSchema = z.object({
+  type: z.string().min(1).max(60).optional(),
+  category: z.string().max(60).optional(),
+  description: z.string().max(500).optional(),
+  mode: z.string().max(40).optional(),
+  notes: z.string().max(2000).optional(),
 });
 
 const fundTransferSchema = z.object({
@@ -227,6 +235,7 @@ router.post(
 router.patch(
   '/expenses/:id',
   requireModulePermission('Expenses', 'edit'),
+  validateRequest({ body: expenseUpdateSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const doc = await ExpenseModel.findOne({ _id: req.params.id, firmId: req.firmId!, isDeleted: false });
     if (!doc) throw AppError.notFound('Expense not found');
@@ -244,12 +253,7 @@ router.delete(
   '/expenses/:id',
   requireModulePermission('Expenses', 'delete'),
   asyncHandler(async (req: Request, res: Response) => {
-    const doc = await ExpenseModel.findOne({ _id: req.params.id, firmId: req.firmId!, isDeleted: false });
-    if (!doc) throw AppError.notFound('Expense not found');
-    await ExpenseModel.findOneAndUpdate({ _id: doc._id }, { $set: { isDeleted: true, deletedAt: new Date(), status: 'cancelled' } });
-    // Reverse the account impact.
-    const { accountRepository } = await import('../accounts/account.repository.js');
-    await accountRepository.adjustBalance(req.firmId!, doc.accountId, doc.amount);
+    await cancelExpense(req.firmId!, req.user!, req.params.id);
     ok(res, { success: true });
   }),
 );

@@ -519,3 +519,40 @@ export async function createFundTransfer(firmId: string, user: BalanceUser, inpu
     return transfer;
   });
 }
+
+/**
+ * Cancel (soft-delete) an expense. Atomic and race-safe: the expense is claimed
+ * with a conditional update so concurrent deletes cannot refund twice, and a
+ * reversing ledger entry keeps the account history explainable.
+ */
+export async function cancelExpense(firmId: string, user: BalanceUser, expenseId: string) {
+  return withTransaction(async (session) => {
+    const doc = await ExpenseModel.findOneAndUpdate(
+      { _id: expenseId, firmId, isDeleted: false, status: { $ne: 'cancelled' } },
+      { $set: { isDeleted: true, deletedAt: new Date(), status: 'cancelled', updatedBy: user.id } },
+      { new: true, session },
+    );
+    if (!doc) throw AppError.notFound('Expense not found');
+    await assertAccount(firmId, doc.accountId, session);
+    await accountRepository.adjustBalance(firmId, doc.accountId, doc.amount, session);
+    const accBalance = (await accountRepository.findById(firmId, doc.accountId, session))!.currentBalance;
+    await transactionRepository.createEntry(
+      {
+        firmId,
+        transactionNumber: doc.number,
+        type: 'expense_reversal',
+        date: new Date(),
+        amount: doc.amount,
+        accountId: doc.accountId,
+        referenceType: 'expense_cancel',
+        referenceId: String(doc._id),
+        description: `Reversal of expense ${doc.number}`,
+        balance: accBalance,
+        createdBy: user.id,
+        updatedBy: user.id,
+      },
+      session,
+    );
+    return doc;
+  });
+}

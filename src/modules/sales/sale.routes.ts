@@ -142,7 +142,7 @@ router.post(
   validateRequest({ body: salePaymentSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     const result = await recordSalePayment(req.firmId!, req.user!, req.params.id, req.body);
-    ok(res, { payment: serialize(result.payment), saleId: result.saleId }, 201);
+    ok(res, { payment: serialize(result.payment, { money: ['amount'] }), saleId: result.saleId }, 201);
   }),
 );
 

@@ -33,7 +33,7 @@ export interface IFirm extends Document {
 const firmSchema = new Schema<IFirm>(
   {
     _id: { type: String, default: newId } as any,
-    code: { type: String, required: true, unique: true, uppercase: true, trim: true },
+    code: { type: String, required: true, uppercase: true, trim: true },
     name: { type: String, required: true, trim: true },
     legalName: { type: String, default: '' },
     entity: { type: String, default: 'Proprietorship' },
