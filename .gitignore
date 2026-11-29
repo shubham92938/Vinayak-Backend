@@ -18,7 +18,7 @@ service-account*.json
 firebase*.json
 
 # Logs
-logs/
+/logs/
 *.log
 npm-debug.log*
 
@@ -32,5 +32,5 @@ coverage/
 .mongodb-binaries/
 
 # Uploads cache
-uploads/
-tmp/
+/uploads/
+/tmp/
