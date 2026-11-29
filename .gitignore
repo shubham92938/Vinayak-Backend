@@ -34,3 +34,6 @@ coverage/
 # Uploads cache
 /uploads/
 /tmp/
+
+# Test reports
+test-results.json

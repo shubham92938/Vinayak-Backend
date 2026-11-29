@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - name: Cache MongoDB binary
         uses: actions/cache@v4
@@ -28,5 +28,17 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run openapi:validate
-      - run: npm test
+      - name: Test
+        run: npx vitest run --reporter=default --reporter=json --outputFile=test-results.json
+      - name: Test summary
+        if: always()
+        run: |
+          node -e "
+            const fs = require('fs');
+            if (!fs.existsSync('test-results.json')) process.exit(0);
+            const r = JSON.parse(fs.readFileSync('test-results.json', 'utf8'));
+            const msg = r.numPassedTests + ' passed, ' + r.numFailedTests + ' failed, ' + r.numPendingTests + ' skipped (' + r.numTotalTests + ' total, ' + r.numTotalTestSuites + ' suites)';
+            console.log('::notice title=Test results::' + msg);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Tests\n' + msg + '\n');
+          "
       - run: npm run build

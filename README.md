@@ -4,7 +4,7 @@ A multi-tenant ERP API for agri-input distributors (fertilisers, pesticides, irr
 inventory, sales, purchases, orders, quotations, payments, expenses, ledgers, reports and file uploads.
 Each user can work across one or more firms, and firm data is strictly isolated.
 
-**Stack:** Node.js 20 · Express 4 · TypeScript · MongoDB/Mongoose (replica set, transactions) · Zod ·
+**Stack:** Node.js 22 LTS (≥ 20.11) · Express 4 · TypeScript · MongoDB/Mongoose (replica set, transactions) · Zod ·
 JWT + bcrypt · Multer + Sharp + Firebase Storage · Pino · Helmet · Vitest + Supertest +
 mongodb-memory-server · OpenAPI 3.
 
