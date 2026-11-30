@@ -22,6 +22,7 @@ import { reportsRouter } from '../modules/reports/reports.routes.js';
 import { exportsRouter } from '../modules/reports/exports.routes.js';
 import { notificationsRouter } from '../modules/notifications/notification.routes.js';
 import { uploadsRouter } from '../modules/uploads/uploads.routes.js';
+import { filesRouter } from '../modules/uploads/files.routes.js';
 import { searchRouter } from '../modules/search/search.routes.js';
 import { idempotency } from '../middleware/idempotency.middleware.js';
 
@@ -32,6 +33,8 @@ api.use('/auth', authRouter);
 api.use('/me', meRouterExport);
 api.use('/firms', firmsRouter);
 api.use('/search', authenticate, searchRouter);
+// Signed file URLs (GridFS storage): the token in the URL is the credential.
+api.use('/files', filesRouter);
 
 // ---- Firm-scoped: every route derives & verifies the active firm ----
 const firm = Router({ mergeParams: true });

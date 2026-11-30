@@ -27,6 +27,7 @@ import { AuditLogModel } from '../modules/audit/audit.model.js';
 import { RefreshTokenModel } from '../modules/auth/refresh-token.model.js';
 import { NumberCounterModel } from '../common/services/numbering.js';
 import { IdempotencyModel } from '../middleware/idempotency.middleware.js';
+import { clearGridFS } from '../modules/uploads/gridfs-storage.js';
 
 export const ALL_MODELS: Model<any>[] = [
   FirmModel, UserModel, CategoryModel, ProductModel, CustomerModel, VendorModel, AccountModel,
@@ -51,6 +52,8 @@ export interface SeedSummary {
 
 export async function clearDatabase(): Promise<void> {
   for (const m of ALL_MODELS) await m.deleteMany({});
+  // Records referencing stored files are gone, so drop GridFS files too.
+  await clearGridFS();
 }
 
 export async function seedDatabase(opts: SeedOptions = {}): Promise<SeedSummary> {

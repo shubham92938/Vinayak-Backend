@@ -27,6 +27,11 @@ const schema = z.object({
   COOKIE_DOMAIN: z.string().optional(),
   COOKIE_SECURE: z.enum(['true', 'false']).default('false'),
 
+  // Where uploaded files live: auto = Firebase when configured, else local disk.
+  STORAGE_DRIVER: z.enum(['auto', 'local', 'gridfs', 'firebase']).default('auto'),
+  // HMAC key for signed file URLs (GridFS). Defaults to a key derived from JWT_ACCESS_SECRET.
+  FILE_URL_SECRET: z.string().min(32, 'FILE_URL_SECRET must be at least 32 characters').optional(),
+
   FIREBASE_PROJECT_ID: z.string().optional(),
   FIREBASE_CLIENT_EMAIL: z.string().optional(),
   FIREBASE_PRIVATE_KEY: z.string().optional(),
@@ -60,6 +65,8 @@ const parsed = schema.safeParse({
   JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN,
   COOKIE_DOMAIN: process.env.COOKIE_DOMAIN,
   COOKIE_SECURE: process.env.COOKIE_SECURE,
+  STORAGE_DRIVER: process.env.STORAGE_DRIVER?.trim() || undefined,
+  FILE_URL_SECRET: process.env.FILE_URL_SECRET?.trim() || undefined,
   FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
   FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL,
   FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY,
@@ -103,7 +110,25 @@ export const firebaseConfigured = Boolean(
 
 export const cookieSecure = env.COOKIE_SECURE === 'true';
 
-if (env.NODE_ENV === 'production' && !firebaseConfigured) {
+export type StorageDriver = 'local' | 'gridfs' | 'firebase';
+
+/** The storage backend actually in use (STORAGE_DRIVER=auto resolved). */
+export const storageDriver: StorageDriver =
+  env.STORAGE_DRIVER === 'auto' ? (firebaseConfigured ? 'firebase' : 'local') : env.STORAGE_DRIVER;
+
+if (storageDriver === 'firebase' && !firebaseConfigured) {
   // eslint-disable-next-line no-console
-  console.warn('[env] Firebase Storage is not configured: uploads fall back to local disk, which is not suitable for multi-instance production deployments.');
+  console.error('\n[env] STORAGE_DRIVER=firebase needs FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY and FIREBASE_STORAGE_BUCKET.\n');
+  throw new Error('Environment validation failed');
+}
+
+if (env.NODE_ENV === 'production') {
+  if (storageDriver === 'local') {
+    // eslint-disable-next-line no-console
+    console.warn('[env] Uploads are stored on local disk. Files are lost on hosts with ephemeral disks (Render, Railway...) and are not shared between instances. Use STORAGE_DRIVER=gridfs or configure Firebase.');
+  }
+  if (storageDriver === 'gridfs' && !env.PUBLIC_BASE_URL) {
+    // eslint-disable-next-line no-console
+    console.warn('[env] STORAGE_DRIVER=gridfs without PUBLIC_BASE_URL: file URLs are relative and only work when the frontend is served from the API origin.');
+  }
 }
