@@ -591,6 +591,61 @@ paths:
                     type: string
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /files/{token}:
+    get:
+      tags:
+        - Uploads
+      summary: Download a stored file via a signed URL (GridFS storage)
+      description: >-
+        Streams a file stored in MongoDB GridFS (STORAGE_DRIVER=gridfs). Do not build these URLs yourself:
+        use the `url` / `imageUrl` fields returned by the API. The token is an HMAC-signed, expiring
+        credential bound to one file, so no Authorization header is needed (works in `<img src>`).
+        Links last 1-2 hours; fetch the resource again for a fresh link. Supports ETag / If-None-Match.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Signed file token from an API response
+      responses:
+        "200":
+          description: File content
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: Not modified (If-None-Match matched)
+        "403":
+          description: Invalid, tampered or expired link (FORBIDDEN)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /firms:
     get:
       tags:

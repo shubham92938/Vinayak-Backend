@@ -84,7 +84,10 @@ export function createApp() {
 
   // ---- Rate limiting ----
   if (!isTest) {
-    app.use(env.API_PREFIX, rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false, message: rateLimitBody('Too many requests, please slow down') }));
+    // File downloads (product grids load many images) get their own, higher budget.
+    const isFileRequest = (req: Request) => req.path.startsWith('/files/');
+    app.use(env.API_PREFIX, rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false, skip: isFileRequest, message: rateLimitBody('Too many requests, please slow down') }));
+    app.use(`${env.API_PREFIX}/files`, rateLimit({ windowMs: 60_000, limit: 3000, standardHeaders: true, legacyHeaders: false, message: rateLimitBody('Too many file requests, please slow down') }));
     const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: true, legacyHeaders: false, message: rateLimitBody('Too many attempts, please try again later') });
     app.use(`${env.API_PREFIX}/auth/login`, authLimiter);
     // Per-account limiter (body is already parsed): slows distributed brute force on one email.

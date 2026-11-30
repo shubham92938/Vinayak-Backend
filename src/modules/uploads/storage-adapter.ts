@@ -1,8 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { getFirebaseStorage } from '../../config/firebase.js';
-import { env } from '../../config/env.js';
+import { env, storageDriver } from '../../config/env.js';
 import logger from '../../config/logger.js';
+import { GridFSStorageAdapter, type FileStreamSource } from './gridfs-storage.js';
 
 export interface StorageAdapter {
   upload(buffer: Buffer, storagePath: string, contentType: string): Promise<void>;
@@ -77,10 +78,30 @@ export function isLocalStorage(): boolean {
   return getStorageAdapter() instanceof LocalStorageAdapter;
 }
 
+/** Build the adapter selected by STORAGE_DRIVER (see config/env.ts). */
+function createAdapter(): StorageAdapter {
+  switch (storageDriver) {
+    case 'gridfs':
+      return new GridFSStorageAdapter();
+    case 'firebase':
+      if (getFirebaseStorage()) return new FirebaseStorageAdapter();
+      throw new Error('Firebase storage is not configured');
+    default:
+      return new LocalStorageAdapter();
+  }
+}
+
 export function getStorageAdapter(): StorageAdapter {
   if (adapter) return adapter;
-  adapter = getFirebaseStorage() ? new FirebaseStorageAdapter() : new LocalStorageAdapter();
+  adapter = createAdapter();
+  logger.info({ storage: adapter.constructor.name }, 'File storage ready');
   return adapter;
+}
+
+/** Adapters whose files are streamed by this API (GET /files/{token}). */
+export function asFileStreamSource(a: StorageAdapter): FileStreamSource | null {
+  const s = a as Partial<FileStreamSource>;
+  return typeof s.stat === 'function' && typeof s.openStream === 'function' ? (s as FileStreamSource) : null;
 }
 
 /** Override adapter (used by tests to inject a mock). */

@@ -5,7 +5,7 @@ inventory, sales, purchases, orders, quotations, payments, expenses, ledgers, re
 Each user can work across one or more firms, and firm data is strictly isolated.
 
 **Stack:** Node.js 22 LTS (≥ 20.11) · Express 4 · TypeScript · MongoDB/Mongoose (replica set, transactions) · Zod ·
-JWT + bcrypt · Multer + Sharp + Firebase Storage · Pino · Helmet · Vitest + Supertest +
+JWT + bcrypt · Multer + Sharp + MongoDB GridFS / Firebase Storage · Pino · Helmet · Vitest + Supertest +
 mongodb-memory-server · OpenAPI 3.
 
 ---
@@ -19,7 +19,7 @@ mongodb-memory-server · OpenAPI 3.
 6. [Authentication](#authentication)
 7. [Firms, roles & permissions](#firms-roles--permissions)
 8. [Business rules & data integrity](#business-rules--data-integrity)
-9. [Uploads (Firebase Storage)](#uploads)
+9. [Uploads (GridFS / Firebase Storage)](#uploads)
 10. [Modules & routes](#modules--routes)
 11. [Data models](#data-models)
 12. [Seed data](#seed-data)
@@ -83,7 +83,7 @@ with a clear message. See [`.env.example`](.env.example) for the annotated list.
 | `PORT` | | `5000` | |
 | `API_PREFIX` | | `/api/v1` | |
 | `FRONTEND_URL` | | `http://localhost:5173` | Comma-separated CORS allowlist (exact origin match) |
-| `PUBLIC_BASE_URL` | | — | Public API URL (used for local-storage file URLs) |
+| `PUBLIC_BASE_URL` | | — | Public API URL, e.g. `https://api.example.com`. File URLs are built from it; set it when the frontend is on another origin |
 | `TRUST_PROXY` | | `false` | `true` behind a proxy/load balancer |
 | `MONGODB_URI` | ✔ | — | Must be a replica set (transactions) |
 | `MONGODB_DB_NAME` | | `vinayak_erp` | |
@@ -91,14 +91,17 @@ with a clear message. See [`.env.example`](.env.example) for the annotated list.
 | `JWT_ACCESS_EXPIRES_IN` / `JWT_REFRESH_EXPIRES_IN` | | `15m` / `30d` | |
 | `COOKIE_SECURE` | | `false` | **Must be `true` in production** |
 | `COOKIE_DOMAIN` | | — | Only for shared parent domains |
-| `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_STORAGE_BUCKET` | prod | — | Service account (backend only). Without them, uploads go to `./uploads` |
+| `STORAGE_DRIVER` | | `auto` | `gridfs` (files in MongoDB, recommended), `local` (`./uploads`), `firebase`, or `auto` (Firebase if configured, else local) |
+| `FILE_URL_SECRET` | | derived | Key for signed file URLs (at least 32 characters). Defaults to a key derived from `JWT_ACCESS_SECRET` |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_STORAGE_BUCKET` | firebase | — | Service account (backend only). Only for `STORAGE_DRIVER=firebase`/`auto` |
 | `LOG_LEVEL` | | `info` | |
 | `MAX_UPLOAD_SIZE_MB` | | `5` | |
 | `SEED_DEMO_PASSWORD` | | `demo123` | Development only |
 | `ALLOW_SEED_IN_PRODUCTION` | | `false` | Seeding refuses to run in production unless `true` |
 
 **Production guards:** the server refuses to start if the JWT secrets are short or identical, or if
-`COOKIE_SECURE` isn't `true`. It logs a warning if Firebase isn't configured.
+`COOKIE_SECURE` isn't `true`, or if `STORAGE_DRIVER=firebase` without credentials. It warns when
+production uploads use local disk, or GridFS without `PUBLIC_BASE_URL`.
 
 ## Architecture
 
@@ -221,7 +224,8 @@ helmet → CORS allowlist → compression → body limits → cookies → saniti
   | Auth endpoints (login, register, password reset) | 20 per 15 minutes per IP |
   | Failed logins per account (email) | 10 per 15 minutes |
   | Uploads | 60 per 15 minutes |
-  | Whole API | 600 per minute |
+  | File downloads (`/files/{token}`) | 3000 per minute |
+  | Whole API (excluding file downloads) | 600 per minute |
 
 ## Firms, roles & permissions
 
@@ -318,18 +322,43 @@ helmet → CORS allowlist → compression → body limits → cookies → saniti
 - Accepted types: JPEG, PNG and WebP, up to `MAX_UPLOAD_SIZE_MB`.
 - The MIME type **and the file's magic bytes** are checked.
 - Images are re-encoded with Sharp: resized, EXIF and metadata stripped, converted to WebP.
-- Files go to **private** Firebase Storage at `firms/{firmId}/{entity}/{entityId}/{uuid}.webp`.
-  MongoDB stores only metadata (`storagePath`, type, size, dimensions).
+- Files are stored privately at `firms/{firmId}/{entity}/{entityId}/{uuid}.webp`. Records keep only
+  metadata (`storagePath`, type, size, dimensions).
 - Responses include a **short-lived signed URL**. Don't persist it; fetch the resource again for a
   fresh one. Document line items store the storage path and are signed when read.
 - When an image is replaced, the old file is deleted. If storage is down, the upload returns `502`
   and the database isn't changed.
-- Without Firebase credentials (development), files are written to `./uploads` and served at
-  `/uploads`.
+
+**Storage backends** (`STORAGE_DRIVER`):
+
+| Driver | Where files live | Cost | Use when |
+|---|---|---|---|
+| `gridfs` | MongoDB GridFS (`uploads.files` + `uploads.chunks`, same database) | Free (uses your Atlas storage) | **Recommended.** Free hosting (Render, Railway...) or any deployment without Firebase |
+| `firebase` | Private Firebase Storage bucket | Needs the Blaze plan | You already pay for Firebase / need CDN-scale media |
+| `local` | `./uploads` on the server disk, served at `/uploads` | Free | Development or a single VPS with backups. Files are lost on ephemeral disks |
+
+**GridFS details:**
+
+- Downloads go through `GET /api/v1/files/{token}`. The token is an HMAC-SHA256 signature over the
+  exact storage path plus an expiry (1-2 hours). No Authorization header is needed, so the URL works
+  in `<img src>`. A link can't be altered to point at another file or to extend its expiry, and only
+  API responses that passed the normal firm and permission checks hand links out.
+- Links stay identical within each hour, so browsers cache images (`Cache-Control: private,
+  immutable`, `ETag` / `304`).
+- File responses carry a sandboxing `Content-Security-Policy` so uploaded content can never run as a
+  page on the API origin.
+- Set `PUBLIC_BASE_URL` (e.g. `https://api.example.com`) so URLs are absolute when the frontend is on
+  another origin.
+- Size: images are re-encoded to WebP (typically 30–150 KB), so the free 512 MB Atlas tier holds a few
+  thousand product photos alongside the ERP data. PDFs are stored as uploaded (max
+  `MAX_UPLOAD_SIZE_MB`).
+- `npm run seed:reset` also clears GridFS files, since the records pointing to them are recreated.
+- Downloads have their own rate limit (3000/min per IP) so image-heavy pages don't use up the
+  general API budget.
 
 ## Modules & routes
 
-The full contract is in [`docs/openapi.yaml`](docs/openapi.yaml): 148 operations, viewable at
+The full contract is in [`docs/openapi.yaml`](docs/openapi.yaml): 149 operations, viewable at
 `/api/v1/docs`. A test fails if any Express route is undocumented, or if the spec lists a route that
 doesn't exist.
 
@@ -440,17 +469,20 @@ npm test            # everything
 - File signatures
 - Seed data (determinism, counts, same-firm references)
 
+**DB-free tests** also cover signed file tokens (forgery, expiry, path safety).
+
 **DB-free HTTP tests:**
 - Health, security headers, request IDs, auth guard, CORS, 404s
 - OpenAPI route coverage and Swagger UI
 
-**Integration tests** run against an in-memory MongoDB replica set with Firebase mocked:
+**Integration tests** run against an in-memory MongoDB replica set (Firebase mocked; GridFS real):
 
 | Area | Covered |
 |---|---|
 | Auth | Refresh rotation and reuse detection, register as viewer, password change and reset |
 | Firm isolation | Cross-firm access and references, users-API guards |
 | Uploads | Upload, spoofed file, storage outage, cross-firm avatar |
+| GridFS storage | Store and stream, signed-link tamper/re-point/expiry, ETag/304, HEAD, replace and delete clean-up, logo, seed reset |
 | Sales and stock | Server totals, concurrent invoice numbering, **concurrent oversell**, duplicate lines, payments and overpayment, cancel, expense double-delete, purchases, **one-shot order conversion** |
 | Ledger | `currentBalance` protection, opening-balance delta, code reuse after delete |
 | Idempotency | Replay, 422, concurrent duplicates |
@@ -470,9 +502,10 @@ every PR.
 
 1. **MongoDB Atlas** (or another replica set). Create a database user and allow your host's egress
    IPs.
-2. **Firebase:** create a service account with Storage access and keep the bucket private. Set the four
-   `FIREBASE_*` variables. Store `FIREBASE_PRIVATE_KEY` with `\n` escapes. Never commit service-account
-   JSON.
+2. **File storage:** set `STORAGE_DRIVER=gridfs` and `PUBLIC_BASE_URL=https://your-api-domain` (free,
+   files live in MongoDB). Or, for Firebase: create a service account with Storage access, keep the
+   bucket private, and set the four `FIREBASE_*` variables (`FIREBASE_PRIVATE_KEY` with `\n` escapes).
+   Never commit service-account JSON.
 3. **Environment:** `NODE_ENV=production`, strong distinct JWT secrets, `COOKIE_SECURE=true`,
    `TRUST_PROXY=true` behind a proxy, `FRONTEND_URL=https://your-frontend`.
 4. **Build and run:** `npm ci && npm run build && npm start`. The server listens on `0.0.0.0:$PORT`.
@@ -481,7 +514,7 @@ every PR.
 6. **Logs:** structured JSON (pino). Authorization headers, cookies, passwords and tokens are redacted.
 
 Works on Render, Railway, Fly.io, Cloud Run, ECS or a VM behind Nginx. Run more than one instance only
-with Firebase Storage configured, since local uploads don't scale across instances.
+with GridFS or Firebase storage, since local uploads aren't shared between instances.
 
 ## Frontend integration guide
 
