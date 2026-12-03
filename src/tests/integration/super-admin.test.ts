@@ -43,6 +43,7 @@ describeDb('platform super admin (no firm)', () => {
     expect(ownerFirms).toEqual([SVA]);
     const denied = await owner.get(`/firms/${otherFirmId}/products`);
     expect(denied.status).toBe(403);
+    expect((await owner.post('/firms', { name: 'Owner Made Firm', code: 'OMF' })).status).toBe(403);
   });
 
   it('refuses to promote an existing firm user', async () => {
