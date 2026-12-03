@@ -38,6 +38,22 @@ export interface CreateSaleInput {
   saleDate?: string | Date;
   documentNumber?: string;
   skipStock?: boolean;
+  farmerType?: 'Small Farmer' | 'Big Farmer';
+  subsidyRate?: number;
+  subsidyAmount?: number;
+}
+
+/**
+ * Farmer subsidy (paise). An explicit amount wins; otherwise the rate is applied
+ * to the pre-tax subtotal (after discount). Always clamped to [0, grossTotal].
+ */
+export function computeSubsidyPaise(opts: { subtotal: number; discount: number; grossTotal: number; subsidyRate?: number; subsidyAmount?: number }): { rate: number; amount: number } {
+  const rate = Math.min(100, Math.max(0, Number(opts.subsidyRate ?? 0)));
+  let amount: number;
+  if (opts.subsidyAmount !== undefined && opts.subsidyAmount !== null) amount = toPaise(opts.subsidyAmount);
+  else amount = Math.round((Math.max(0, opts.subtotal - opts.discount) * rate) / 100);
+  amount = Math.min(opts.grossTotal, Math.max(0, amount));
+  return { rate, amount };
 }
 
 export async function createSale(input: CreateSaleInput, outerSession?: ClientSession) {
@@ -79,7 +95,12 @@ export async function createSale(input: CreateSaleInput, outerSession?: ClientSe
   }
 
   const totals = computeDocumentTotalsPaise({ items: lineResults, discount: input.discount ?? 0 });
-  const total = totals.total;
+  const grossTotal = totals.total;
+  const hasSubsidy = input.subsidyRate !== undefined || input.subsidyAmount !== undefined;
+  const subsidy = hasSubsidy
+    ? computeSubsidyPaise({ subtotal: totals.subtotal, discount: totals.discount, grossTotal, subsidyRate: input.subsidyRate, subsidyAmount: input.subsidyAmount })
+    : { rate: 0, amount: 0 };
+  const total = grossTotal - subsidy.amount;
   let advancePaise = toPaise(input.advance ?? 0);
   if (advancePaise > total) advancePaise = total; // clamp
   const paid = advancePaise;
@@ -112,6 +133,10 @@ export async function createSale(input: CreateSaleInput, outerSession?: ClientSe
           subtotal: totals.subtotal,
           discount: totals.discount,
           taxTotal: totals.taxTotal,
+          grossTotal,
+          farmerType: input.farmerType ?? null,
+          subsidyRate: subsidy.rate,
+          subsidyAmount: subsidy.amount,
           total,
           advance: paid,
           paid,

@@ -13,6 +13,7 @@ import { salesOrderRepository } from '../sales-orders/sales-order.repository.js'
 import { purchaseOrderRepository } from '../purchase-orders/purchase-order.repository.js';
 import { transactionRepository } from '../transactions/transaction.repository.js';
 import { SaleModel } from '../sales/sale.model.js';
+import { PurchaseModel } from '../purchases/purchase.model.js';
 import { TransactionModel } from '../transactions/transaction.model.js';
 import { ProductModel } from '../products/product.model.js';
 
@@ -42,7 +43,7 @@ async function summary(firmId: string) {
     { $match: { firmId, isDeleted: false, status: { $ne: 'Cancelled' } } },
     { $group: { _id: null, total: { $sum: '$total' }, due: { $sum: '$due' } } },
   ]);
-  const purchasesAgg = await SaleModel.aggregate([
+  const purchasesAgg = await PurchaseModel.aggregate([
     { $match: { firmId, isDeleted: false, status: { $ne: 'Cancelled' } } },
     { $group: { _id: null, total: { $sum: '$total' }, due: { $sum: '$due' } } },
   ]);

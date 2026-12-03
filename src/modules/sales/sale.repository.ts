@@ -10,6 +10,6 @@ export class SaleRepository extends BaseRepository<ISale> {
 export const saleRepository = new SaleRepository();
 
 export const SALE_SER_OPT = {
-  money: ['subtotal', 'discount', 'taxTotal', 'total', 'advance', 'paid', 'due'],
+  money: ['subtotal', 'discount', 'taxTotal', 'grossTotal', 'subsidyAmount', 'total', 'advance', 'paid', 'due'],
   moneyArrays: [{ path: 'items', fields: ['price', 'buyingPrice', 'lineTotal'] }],
 };

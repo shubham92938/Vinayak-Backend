@@ -78,15 +78,21 @@ export async function receivePurchaseOrder(firmId: string, id: string, user: Aut
     if (order.status === 'Cancelled') throw AppError.invalidStatusTransition('Cannot receive a cancelled order');
     if (order.status === 'Draft') throw AppError.invalidStatusTransition('Confirm the order before receiving');
 
+    // Aggregate by product on both sides so duplicate lines (on the order or in
+    // the request) can never push a product past its ordered quantity.
+    const orderedMap = new Map<string, number>();
+    order.items.forEach((i) => orderedMap.set(i.productId, (orderedMap.get(i.productId) ?? 0) + i.quantity));
     const receivedMap = new Map<string, number>();
     order.receivedItems.forEach((r) => receivedMap.set(r.productId, (receivedMap.get(r.productId) ?? 0) + r.quantity));
+    const requested = new Map<string, number>();
+    for (const ri of body.items) requested.set(ri.productId, (requested.get(ri.productId) ?? 0) + ri.quantity);
 
-    for (const ri of body.items) {
-      const oi = order.items.find((i) => i.productId === ri.productId);
-      if (!oi) throw AppError.notFound(`Product ${ri.productId} is not on this order`);
-      const remaining = oi.quantity - (receivedMap.get(ri.productId) ?? 0);
-      if (ri.quantity > remaining) {
-        throw AppError.validation(`Cannot receive ${ri.quantity}; only ${remaining} remaining for ${oi.name}`);
+    for (const [productId, qty] of requested) {
+      if (!orderedMap.has(productId)) throw AppError.notFound(`Product ${productId} is not on this order`);
+      const remaining = orderedMap.get(productId)! - (receivedMap.get(productId) ?? 0);
+      if (qty > remaining) {
+        const name = order.items.find((i) => i.productId === productId)?.name ?? productId;
+        throw AppError.validation(`Cannot receive ${qty}; only ${remaining} remaining for ${name}`);
       }
     }
 

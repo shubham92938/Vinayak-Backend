@@ -9,7 +9,7 @@ import { stockMovementRepository } from '../inventory/inventory.repository.js';
 import { customerRepository } from '../customers/customer.repository.js';
 import { salesOrderRepository, SALES_ORDER_SER_OPT } from './sales-order.repository.js';
 import { saleRepository } from '../sales/sale.repository.js';
-import { createSale } from '../sales/sale.service.js';
+import { createSale, computeSubsidyPaise } from '../sales/sale.service.js';
 import { serialize } from '../../common/utils/serialize.js';
 import { AuthUser } from '../../common/permissions/index.js';
 
@@ -42,6 +42,13 @@ export async function createSalesOrder(firmId: string, user: AuthUser, body: any
   if (!customer) throw AppError.notFound('Customer does not belong to this firm');
   const { lineItems, lineResults } = await buildItems(firmId, body.items);
   const totals = computeDocumentTotalsPaise({ items: lineResults, discount: body.discount ?? 0 });
+  const grossTotal = totals.total;
+  const hasSubsidy = body.subsidyRate !== undefined || body.subsidyAmount !== undefined;
+  const subsidy = hasSubsidy
+    ? computeSubsidyPaise({ subtotal: totals.subtotal, discount: totals.discount, grossTotal, subsidyRate: body.subsidyRate, subsidyAmount: body.subsidyAmount })
+    : { rate: 0, amount: 0 };
+  const total = grossTotal - subsidy.amount;
+  if (toPaise(body.advance ?? 0) > total) throw AppError.validation('Advance cannot exceed the order total');
   const fy = getFinancialYear(new Date(body.orderDate ?? new Date()));
   const number = await generateDocumentNumber({ firmId, type: 'sales_order', prefix: 'SO', financialYear: fy });
   const doc = await salesOrderRepository.createFirm({
@@ -53,7 +60,11 @@ export async function createSalesOrder(firmId: string, user: AuthUser, body: any
     subtotal: totals.subtotal,
     discount: totals.discount,
     taxTotal: totals.taxTotal,
-    total: totals.total,
+    grossTotal,
+    farmerType: body.farmerType ?? null,
+    subsidyRate: subsidy.rate,
+    subsidyAmount: subsidy.amount,
+    total,
     advance: toPaise(body.advance ?? 0),
     paymentMode: body.paymentMode ?? 'Cash',
     status: 'Draft',
@@ -207,6 +218,13 @@ export async function convertSalesOrderToSale(
           taxPct: i.taxPct,
         })),
         discount: order.discount / 100,
+        ...(order.subsidyAmount > 0 || order.subsidyRate > 0
+          ? {
+              farmerType: (order.farmerType as 'Small Farmer' | 'Big Farmer' | null) ?? undefined,
+              subsidyRate: order.subsidyRate,
+              subsidyAmount: order.subsidyAmount / 100,
+            }
+          : {}),
         advance: order.advance / 100,
         advanceAccountId: opts.advanceAccountId,
         paymentMode: order.paymentMode,

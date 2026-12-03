@@ -6528,6 +6528,18 @@ components:
           type: string
         state:
           type: string
+        financialYear:
+          type: string
+          description: Returned by GET /me/firms.
+        settings:
+          type: object
+          additionalProperties: true
+          description: Firm settings (currency, timezone, defaultMinStock, invoiceFooter…). Returned by GET /me/firms.
+        numberingSettings:
+          type: object
+          additionalProperties:
+            type: string
+          description: Document prefixes keyed by sale, purchase, salesOrder, purchaseOrder, quotation, paymentIn, paymentOut, expense, fundTransfer. Returned by GET /me/firms.
     LoginResponse:
       type: object
       properties:
@@ -7273,8 +7285,27 @@ components:
           $ref: "#/components/schemas/Money"
         taxTotal:
           $ref: "#/components/schemas/Money"
+        grossTotal:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Subtotal - discount + tax, before the farmer subsidy
+        farmerType:
+          type: string
+          nullable: true
+          enum:
+            - Small Farmer
+            - Big Farmer
+        subsidyRate:
+          type: number
+          description: Subsidy percent applied to the pre-tax subtotal after discount
+        subsidyAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Amount covered by the subsidy scheme (not owed by the customer)
         total:
-          $ref: "#/components/schemas/Money"
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Payable by the customer (grossTotal - subsidyAmount)
         advance:
           $ref: "#/components/schemas/Money"
         paid:
@@ -7340,6 +7371,20 @@ components:
         documentNumber:
           type: string
           description: Optional manual book number (display only)
+        farmerType:
+          type: string
+          enum:
+            - Small Farmer
+            - Big Farmer
+        subsidyRate:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Subsidy percent of the pre-tax subtotal (after discount). Ignored when subsidyAmount is sent.
+        subsidyAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Explicit subsidy in rupees; clamped to the gross bill
       required:
         - customerId
         - items
@@ -7476,8 +7521,26 @@ components:
           $ref: "#/components/schemas/Money"
         taxTotal:
           $ref: "#/components/schemas/Money"
+        grossTotal:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Subtotal - discount + tax, before the farmer subsidy
+        farmerType:
+          type: string
+          nullable: true
+          enum:
+            - Small Farmer
+            - Big Farmer
+        subsidyRate:
+          type: number
+        subsidyAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Amount covered by the subsidy scheme; carried over on convert-to-sale
         total:
-          $ref: "#/components/schemas/Money"
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Customer payable (grossTotal - subsidyAmount)
         advance:
           $ref: "#/components/schemas/Money"
         paymentMode:
@@ -7534,6 +7597,20 @@ components:
           example: 2026-11-29
         notes:
           type: string
+        farmerType:
+          type: string
+          enum:
+            - Small Farmer
+            - Big Farmer
+        subsidyRate:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Subsidy percent of the pre-tax subtotal (after discount). Ignored when subsidyAmount is sent.
+        subsidyAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Explicit subsidy in rupees; clamped to the gross bill
       required:
         - customerId
         - items

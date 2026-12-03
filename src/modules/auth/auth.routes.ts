@@ -128,8 +128,20 @@ meRouter.get(
     const ids = accessibleFirmIds(req.user!);
     const filter: any = { isDeleted: false, status: 'active' };
     if (ids[0] !== '*') filter._id = { $in: ids };
-    const firms = await FirmModel.find(filter).select('name code city state');
-    ok(res, firms.map((f: any) => ({ id: String(f._id), name: f.name, code: f.code, city: f.city, state: f.state })));
+    const firms = await FirmModel.find(filter).select('name code city state financialYear settings numberingSettings');
+    ok(
+      res,
+      firms.map((f: any) => ({
+        id: String(f._id),
+        name: f.name,
+        code: f.code,
+        city: f.city,
+        state: f.state,
+        financialYear: f.financialYear ?? '',
+        settings: f.settings ?? {},
+        numberingSettings: f.numberingSettings ?? {},
+      })),
+    );
   }),
 );
 

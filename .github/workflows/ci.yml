@@ -39,6 +39,18 @@ jobs:
             const r = JSON.parse(fs.readFileSync('test-results.json', 'utf8'));
             const msg = r.numPassedTests + ' passed, ' + r.numFailedTests + ' failed, ' + r.numPendingTests + ' skipped (' + r.numTotalTests + ' total, ' + r.numTotalTestSuites + ' suites)';
             console.log('::notice title=Test results::' + msg);
+            // Surface each failure as an annotation (readable without the raw log).
+            for (const file of r.testResults || []) {
+              const rel = file.name.replace(process.cwd() + '/', '');
+              if (file.status === 'failed' && !(file.assertionResults || []).some((a) => a.status === 'failed')) {
+                console.log('::error file=' + rel + '::' + String(file.message || 'Suite failed').slice(0, 900).replace(/\r?\n/g, '%0A'));
+              }
+              for (const a of file.assertionResults || []) {
+                if (a.status !== 'failed') continue;
+                const text = (a.fullName + ' — ' + (a.failureMessages || []).join(' ')).slice(0, 900).replace(/\r?\n/g, '%0A');
+                console.log('::error file=' + rel + ',title=' + a.title.replace(/[,:]/g, ' ') + '::' + text);
+              }
+            }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Tests\n' + msg + '\n');
           "
       - run: npm run build

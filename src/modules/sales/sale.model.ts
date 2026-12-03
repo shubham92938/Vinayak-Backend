@@ -28,7 +28,11 @@ export interface ISale extends Document {
   subtotal: number; // paise
   discount: number; // paise
   taxTotal: number; // paise
-  total: number; // paise
+  grossTotal: number; // paise — subtotal - discount + tax, before subsidy
+  farmerType: string | null;
+  subsidyRate: number; // percent
+  subsidyAmount: number; // paise — receivable from the subsidy scheme, not the customer
+  total: number; // paise — payable by the customer (grossTotal - subsidyAmount)
   advance: number; // paise
   paid: number; // paise
   due: number; // paise
@@ -74,6 +78,10 @@ const saleSchema = new Schema<ISale>(
     subtotal: { type: Number, default: 0 },
     discount: { type: Number, default: 0 },
     taxTotal: { type: Number, default: 0 },
+    grossTotal: { type: Number, default: 0 },
+    farmerType: { type: String, default: null },
+    subsidyRate: { type: Number, default: 0 },
+    subsidyAmount: { type: Number, default: 0 },
     total: { type: Number, default: 0 },
     advance: { type: Number, default: 0 },
     paid: { type: Number, default: 0 },

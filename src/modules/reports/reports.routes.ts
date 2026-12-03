@@ -27,7 +27,8 @@ router.get(
     const { from, to } = dateRange(req);
     const match: any = { firmId: req.firmId!, isDeleted: false, saleDate: { $gte: from, $lte: to } };
     if (req.query.customerId) match.customerId = req.query.customerId;
-    if (req.query.status) match.status = req.query.status;
+    // Cancelled documents are excluded unless a status is asked for explicitly.
+    match.status = req.query.status ? req.query.status : { $ne: 'Cancelled' };
     const data = await SaleModel.aggregate([
       { $match: match },
       {
@@ -66,7 +67,8 @@ router.get(
     const { from, to } = dateRange(req);
     const match: any = { firmId: req.firmId!, isDeleted: false, purchaseDate: { $gte: from, $lte: to } };
     if (req.query.vendorId) match.vendorId = req.query.vendorId;
-    if (req.query.status) match.status = req.query.status;
+    // Cancelled documents are excluded unless a status is asked for explicitly.
+    match.status = req.query.status ? req.query.status : { $ne: 'Cancelled' };
     const data = await PurchaseModel.aggregate([
       { $match: match },
       {
