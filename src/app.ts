@@ -17,9 +17,12 @@ import { sanitizeInput } from './middleware/sanitize.middleware.js';
 import { notFoundHandler, errorHandler } from './middleware/error.middleware.js';
 import { apiRouter } from './routes/index.js';
 import { isLocalStorage } from './modules/uploads/storage-adapter.js';
+import { clientIp } from './common/http/client-ip.js';
 
 const isTest = env.NODE_ENV === 'test';
 const rateLimitBody = (message: string) => ({ success: false, error: { code: 'RATE_LIMITED', message } });
+/** Rate-limit per real visitor, not per proxy address (see clientIp). */
+const byClientIp = (req: Request) => clientIp(req);
 
 export function createApp() {
   const app = express();
@@ -58,7 +61,8 @@ export function createApp() {
       genReqId: (req) => (req as any).requestId,
       redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
       customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info'),
-      autoLogging: !isTest,
+      // Health checks (Render every few seconds + the keep-alive ping) would drown the logs.
+      autoLogging: isTest ? false : { ignore: (req) => req.url === '/health' || req.url === '/favicon.ico' },
     }),
   );
 
@@ -69,6 +73,21 @@ export function createApp() {
     if (okDb) return res.json({ success: true, data: { status: 'ready', database: 'connected' } });
     return res.status(503).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Database not ready' } });
   };
+  // A friendly answer for people who open the API address in a browser.
+  app.get('/', (_req: Request, res: Response) =>
+    res.json({
+      success: true,
+      data: {
+        name: 'Vinayak ERP API',
+        status: 'ok',
+        message: 'The API is running. Open the frontend app to use Vinayak ERP.',
+        health: '/health',
+        api: env.API_PREFIX,
+        docs: `${env.API_PREFIX}/docs`,
+      },
+    }),
+  );
+  app.get('/favicon.ico', (_req: Request, res: Response) => res.status(204).end());
   app.get('/health', health);
   app.get('/ready', ready);
   app.get(`${env.API_PREFIX}/health`, health);
@@ -86,9 +105,9 @@ export function createApp() {
   if (!isTest) {
     // File downloads (product grids load many images) get their own, higher budget.
     const isFileRequest = (req: Request) => req.path.startsWith('/files/');
-    app.use(env.API_PREFIX, rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false, skip: isFileRequest, message: rateLimitBody('Too many requests, please slow down') }));
-    app.use(`${env.API_PREFIX}/files`, rateLimit({ windowMs: 60_000, limit: 3000, standardHeaders: true, legacyHeaders: false, message: rateLimitBody('Too many file requests, please slow down') }));
-    const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: true, legacyHeaders: false, message: rateLimitBody('Too many attempts, please try again later') });
+    app.use(env.API_PREFIX, rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: true, legacyHeaders: false, keyGenerator: byClientIp, skip: isFileRequest, message: rateLimitBody('Too many requests, please slow down') }));
+    app.use(`${env.API_PREFIX}/files`, rateLimit({ windowMs: 60_000, limit: 3000, standardHeaders: true, legacyHeaders: false, keyGenerator: byClientIp, message: rateLimitBody('Too many file requests, please slow down') }));
+    const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: true, legacyHeaders: false, keyGenerator: byClientIp, message: rateLimitBody('Too many attempts, please try again later') });
     app.use(`${env.API_PREFIX}/auth/login`, authLimiter);
     // Per-account limiter (body is already parsed): slows distributed brute force on one email.
     const loginAccountLimiter = rateLimit({
@@ -104,7 +123,7 @@ export function createApp() {
     app.use(`${env.API_PREFIX}/auth/register`, authLimiter);
     app.use(`${env.API_PREFIX}/auth/forgot-password`, authLimiter);
     app.use(`${env.API_PREFIX}/auth/reset-password`, authLimiter);
-    const uploadLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 60, standardHeaders: true, legacyHeaders: false, message: rateLimitBody('Too many uploads, please try again later') });
+    const uploadLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 60, standardHeaders: true, legacyHeaders: false, keyGenerator: byClientIp, message: rateLimitBody('Too many uploads, please try again later') });
     app.use(/.*\/(image|logo|avatar)$/, (req, res, next) => (req.method === 'POST' ? uploadLimiter(req, res, next) : next()));
   }
 

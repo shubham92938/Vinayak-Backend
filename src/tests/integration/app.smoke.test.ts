@@ -10,6 +10,14 @@ describe('app smoke (no database)', () => {
     expect((await http().get(`${API}/health`)).status).toBe(200);
   });
 
+  it('answers the bare API address with a friendly status instead of a 404', async () => {
+    const res = await http().get('/');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ success: true, data: { name: 'Vinayak ERP API', status: 'ok', health: '/health' } });
+    expect((await http().head('/')).status).toBe(200);
+    expect((await http().get('/favicon.ico')).status).toBe(204);
+  });
+
   it('sets security headers and echoes a valid request id', async () => {
     const res = await http().get('/health').set('X-Request-Id', 'abc-123_test');
     expect(res.headers['x-request-id']).toBe('abc-123_test');
