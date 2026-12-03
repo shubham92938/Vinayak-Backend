@@ -3,6 +3,7 @@ import { asyncHandler } from '../../middleware/async-handler.js';
 import { validateRequest } from '../../middleware/validation.middleware.js';
 import { requireModulePermission } from '../../middleware/permission.middleware.js';
 import { resolveFirm } from '../../middleware/firm.middleware.js';
+import { authenticate } from '../../middleware/auth.middleware.js';
 import { ok, noContent } from '../../common/http/response.js';
 import { serialize } from '../../common/utils/serialize.js';
 import { AppError } from '../../common/http/errors.js';
@@ -12,6 +13,8 @@ import { FirmModel } from './firm.model.js';
 import { firmCreateSchema, firmUpdateSchema } from './firm.schema.js';
 import { resolveImageUrl } from '../uploads/upload.service.js';
 
+// Each route authenticates itself. A router-level `use(authenticate)` would also
+// run for every firm-scoped request that falls through to /firms/:firmId/*.
 const router = Router();
 
 async function shapeFirm(firm: any) {
@@ -23,6 +26,7 @@ async function shapeFirm(firm: any) {
 // List firms accessible to the user.
 router.get(
   '/',
+  authenticate,
   asyncHandler(async (req: Request, res: Response) => {
     const access = accessibleFirmIds(req.user!);
     const filter: any = { isDeleted: false };
@@ -35,6 +39,7 @@ router.get(
 
 router.post(
   '/',
+  authenticate,
   requireModulePermission('Firms', 'create'),
   validateRequest({ body: firmCreateSchema }),
   asyncHandler(async (req: Request, res: Response) => {
@@ -53,6 +58,7 @@ router.post(
 
 router.get(
   '/:firmId',
+  authenticate,
   resolveFirm,
   asyncHandler(async (req: Request, res: Response) => {
     const firm = await FirmModel.findOne({ _id: req.firmId!, isDeleted: false });
@@ -63,6 +69,7 @@ router.get(
 
 router.patch(
   '/:firmId',
+  authenticate,
   resolveFirm,
   requireModulePermission('Firms', 'edit'),
   validateRequest({ body: firmUpdateSchema }),
@@ -77,6 +84,7 @@ router.patch(
 
 router.delete(
   '/:firmId',
+  authenticate,
   resolveFirm,
   requireModulePermission('Firms', 'delete'),
   asyncHandler(async (req: Request, res: Response) => {

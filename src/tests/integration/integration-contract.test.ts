@@ -6,7 +6,7 @@
  */
 import { it, expect, beforeAll } from 'vitest';
 import { useTestDatabase, describeDb } from '../helpers/db.js';
-import { as, login, USERS, SVA } from '../helpers/api.js';
+import { as, login, http, API, USERS, SVA } from '../helpers/api.js';
 import { AccountModel } from '../../modules/accounts/account.model.js';
 import { TransactionModel } from '../../modules/transactions/transaction.model.js';
 
@@ -186,5 +186,14 @@ describeDb('frontend integration contract', () => {
     const fallback = await sa.post(`${F}/sales`, { customerId: 'sva-cust-03', items: [{ productId: 'sva-prod-02', quantity: 1 }] });
     expect(fallback.body.data.number).toMatch(/^INV\//);
     await sa.patch(F, { numberingSettings: { sale: 'INV', purchase: 'PUR', salesOrder: 'SO', purchaseOrder: 'PO', quotation: 'QUO' } });
+  });
+
+  it('firm endpoints require authentication and work with a token', async () => {
+    expect((await http().get(`${API}/firms`)).status).toBe(401);
+    expect((await http().patch(`${API}${F}`).send({ phone: '1' })).status).toBe(401);
+    const list = await sa.get('/firms');
+    expect(list.status).toBe(200);
+    expect((list.body.data as any[]).some((f) => f.id === SVA)).toBe(true);
+    expect((await sa.get(F)).status).toBe(200);
   });
 });
