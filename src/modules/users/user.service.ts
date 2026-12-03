@@ -35,7 +35,8 @@ export async function getUserAuthContext(userId: string, tokenIssuedAtSec?: numb
     if (!doc) {
       throw AppError.authentication('Account not found');
     }
-    ctx = { user: toAuthUser(doc), status: doc.status, passwordChangedAt: doc.passwordChangedAt ? doc.passwordChangedAt.getTime() : null };
+    // JSON round trip turns Mongoose arrays/Mixed values into plain data (cloneable, detached from the doc).
+    ctx = { user: JSON.parse(JSON.stringify(toAuthUser(doc))) as AuthUser, status: doc.status, passwordChangedAt: doc.passwordChangedAt ? doc.passwordChangedAt.getTime() : null };
     userAuthCache.set(userId, ctx);
   }
   if (ctx.status !== 'active') {
