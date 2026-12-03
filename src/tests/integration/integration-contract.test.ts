@@ -194,6 +194,11 @@ describeDb('frontend integration contract', () => {
     const list = await sa.get('/firms');
     expect(list.status).toBe(200);
     expect((list.body.data as any[]).some((f) => f.id === SVA)).toBe(true);
-    expect((await sa.get(F)).status).toBe(200);
+    const patched = await sa.patch(F, { phone: '8989938999', settings: { defaultMinStock: 7 } });
+    expect(patched.status).toBe(200);
+    expect(patched.body.data.phone).toBe('8989938999');
+    const fresh = (await sa.get(F)).body.data;
+    expect(fresh.settings.defaultMinStock).toBe(7);
+    expect(fresh.name).toBeTruthy(); // omitted fields are untouched
   });
 });

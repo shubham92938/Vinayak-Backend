@@ -78,6 +78,7 @@ router.patch(
       throw AppError.duplicate('A firm with this code already exists');
     }
     const updated = await firmRepository.update(req.firmId!, req.firmId!, { ...req.body, updatedBy: req.user!.id });
+    if (!updated) throw AppError.notFound('Firm not found');
     ok(res, await shapeFirm(updated));
   }),
 );
@@ -88,7 +89,7 @@ router.delete(
   resolveFirm,
   requireModulePermission('Firms', 'delete'),
   asyncHandler(async (req: Request, res: Response) => {
-    await firmRepository.softDelete(req.firmId!, req.firmId!);
+    if (!(await firmRepository.softDelete(req.firmId!, req.firmId!))) throw AppError.notFound('Firm not found');
     noContent(res);
   }),
 );
