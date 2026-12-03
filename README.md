@@ -557,6 +557,13 @@ every PR.
 
 ## Deployment
 
+**Free hosting, step by step:** [`docs/deploy-render.md`](docs/deploy-render.md). `render.yaml` is a Render
+Blueprint that creates the API (free web service) and the frontend (free static site that proxies `/api/*`),
+both auto-deployed from `main`. `.github/workflows/keep-alive.yml` pings the API every 5 minutes so the free
+service doesn't sleep (set the `BACKEND_URL` repository variable).
+
+General checklist for any host:
+
 1. **MongoDB Atlas** (or another replica set). Create a database user and allow your host's egress
    IPs.
 2. **File storage:** set `STORAGE_DRIVER=gridfs` and `PUBLIC_BASE_URL=https://your-api-domain` (free,

@@ -1,0 +1,68 @@
+# Render Blueprint: Vinayak ERP backend + frontend, both on Render's free plan.
+#
+# Render dashboard → New → Blueprint → pick this repo. Render creates:
+#   1. vinayak-erp-api  Node web service (this repo, branch main)
+#   2. vinayak-erp-web  Static site (shubham92938/Vinayak-erp, branch main). Free, never sleeps.
+# Both redeploy automatically on every push to main.
+#
+# The static site rewrites /api/* to the API, so the browser only ever talks to the frontend domain:
+# the refresh cookie stays first-party and the frontend needs no API URL (VITE_API_URL stays empty).
+#
+# After the first deploy, check the API's real hostname. If Render gave it a different name than
+# vinayak-erp-api.onrender.com, update the rewrite destination below (and in the static site's
+# Redirects/Rewrites tab). See docs/deploy-render.md for the full checklist.
+
+services:
+  - type: web
+    name: vinayak-erp-api
+    runtime: node
+    plan: free
+    region: singapore          # closest Render region to India
+    branch: main
+    autoDeployTrigger: commit  # redeploy on every push to main
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Skip downloading the test-only MongoDB binary during npm ci.
+      - key: MONGOMS_DISABLE_POSTINSTALL
+        value: "1"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: STORAGE_DRIVER
+        value: gridfs
+      # Secrets: Render generates strong random values once.
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      # Asked for when the Blueprint is created:
+      - key: MONGODB_URI          # your Atlas connection string, e.g. mongodb+srv://user:pass@cluster/vinayak_erp
+        sync: false
+      - key: FRONTEND_URL         # the static site URL, e.g. https://vinayak-erp-web.onrender.com
+        sync: false
+      - key: PUBLIC_BASE_URL      # same value as FRONTEND_URL (image links go through the /api rewrite)
+        sync: false
+
+  - type: web
+    name: vinayak-erp-web
+    runtime: static
+    repo: https://github.com/shubham92938/Vinayak-erp
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    routes:
+      # Order matters: the API rule must come before the SPA fallback.
+      - type: rewrite
+        source: /api/*
+        destination: https://vinayak-erp-api.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
