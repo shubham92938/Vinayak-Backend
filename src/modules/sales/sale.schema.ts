@@ -21,6 +21,11 @@ export const createSaleSchema = z.object({
   notes: z.string().max(2000).optional().default(''),
   saleDate: z.string().datetime().optional().or(z.string().optional()),
   documentNumber: z.string().max(60).optional(),
+  // Farmer subsidy (official fields). The server computes the amount from the
+  // rate unless an explicit amount is supplied; it is clamped to the gross bill.
+  farmerType: z.enum(['Small Farmer', 'Big Farmer']).optional(),
+  subsidyRate: z.number().min(0).max(100).optional(),
+  subsidyAmount: z.number().min(0).optional(),
 });
 
 export const updateSaleSchema = z.object({

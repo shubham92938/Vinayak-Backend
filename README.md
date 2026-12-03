@@ -70,6 +70,7 @@ docker exec vinayak-mongo mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0
 | `npm run test:watch` | Run Vitest in watch mode |
 | `npm run seed` | Insert demo data if missing |
 | `npm run seed:reset` | Drop ERP collections and re-seed deterministically |
+| `npm run seed:real -- --email … --password … --confirm` | **Delete every firm** and import the real Shree Vinayak Agency data (see [Real firm data](#real-firm-data)) |
 | `npm run openapi:validate` | Validate `docs/openapi.yaml` |
 
 ## Environment
@@ -453,6 +454,38 @@ production unless `ALLOW_SEED_IN_PRODUCTION=true`.
 
 Low-stock examples for dashboard alerts: SVA Imidacloprid (8 / min 10), IAS MOP (5 / 10), MIT Mini
 Sprinkler (2 / 5). IDs follow `{sva|ias|mit}-{type}-NN`.
+
+### Real firm data
+
+`npm run seed:real` replaces **all** firms, users and records with Shree Vinayak Agency's real data,
+transcribed from its exports of 03-12-2026 (`src/seed/real-firm-data.ts`):
+
+```bash
+# dry run: prints the target DB and what would be imported
+npm run seed:real -- --email owner@example.com --password "your-password"
+# destructive import
+npm run seed:real -- --email owner@example.com --password "your-password" --name "Owner Name" --confirm
+```
+
+The login is created as `firm_admin` of `shree-vinayak-agency` (`--role super_admin` is also accepted).
+Credentials are only taken from the command line (or `REAL_ADMIN_EMAIL` / `REAL_ADMIN_PASSWORD`) and are
+never stored in the repo.
+
+| Imported | Count | Notes |
+|---|---|---|
+| Categories | 6 | DRIP, MINI, MINI SPRINKLER, PVC PIPE & FITTING, POTATO SEED, SPRAY PIPE |
+| Products | 90 | Codes `SVA-P001…P090` (the source used `PC100` for all); stock = Inventory report |
+| Stock movements | 1 per in-stock product | `stock_in`, reference `opening_stock` |
+| Price list | 1 | "Standard Price List", 90 items |
+| Customers / vendors | 12 / 2 | Balances = sum of bill dues |
+| Sales | 23 | Historical bills: totals, advance, due; **no line items, no stock effect** |
+| Purchases | 20 | Historical bills, all unpaid |
+| Expenses | 4 | Paid from Cash in Hand |
+| Accounts | 2 | Cash in Hand ₹18,820 · Online ₹74,655 (opening back-calculated so balances reconcile) |
+
+The Balance report's "Credit" figure (₹13,30,893) is ₹80,010 lower than the sum of exported sale dues
+(₹14,10,903). The difference is not explained by any exported record, so nothing is invented to hide it;
+record the real customer receipts with Payment In.
 
 ## Testing
 
