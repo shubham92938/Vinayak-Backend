@@ -71,6 +71,7 @@ docker exec vinayak-mongo mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0
 | `npm run seed` | Insert demo data if missing |
 | `npm run seed:reset` | Drop ERP collections and re-seed deterministically |
 | `npm run seed:real -- --email … --password … --confirm` | **Delete every firm** and import the real Shree Vinayak Agency data (see [Real firm data](#real-firm-data)) |
+| `npm run admin:super` | Create or update a platform super admin (no firm, all firms) from `SUPER_ADMIN_*` env vars. Non-destructive. |
 | `npm run openapi:validate` | Validate `docs/openapi.yaml` |
 
 ## Environment
@@ -482,6 +483,29 @@ never stored in the repo.
 | Purchases | 20 | Historical bills, all unpaid |
 | Expenses | 4 | Paid from Cash in Hand |
 | Accounts | 2 | Cash in Hand ₹18,820 · Online ₹74,655 (opening back-calculated so balances reconcile) |
+
+### Platform super admin (no firm)
+
+A super admin belongs to **no firm** and can open **every** firm. Keep it separate from the firm login,
+so the firm login keeps seeing only its own firm. `npm run admin:super` creates or updates one without
+touching any firm data. Re-running it with the same email resets the password and revokes old sessions.
+It refuses an email that already belongs to a firm user.
+
+```powershell
+# PowerShell
+$env:SUPER_ADMIN_EMAIL    = 'admin@yourdomain.com'
+$env:SUPER_ADMIN_PASSWORD = 'a-strong-password'
+$env:SUPER_ADMIN_NAME     = 'Super Admin'
+npm run admin:super
+```
+
+```bash
+# bash
+SUPER_ADMIN_EMAIL=admin@yourdomain.com SUPER_ADMIN_PASSWORD='a-strong-password' npm run admin:super
+```
+
+`npm run seed:real` deletes every user. To keep a super admin across a re-import, set the same
+`SUPER_ADMIN_*` variables when running it, and it is recreated after the import.
 
 The Balance report's "Credit" figure (₹13,30,893) is ₹80,010 lower than the sum of exported sale dues
 (₹14,10,903). The difference is not explained by any exported record, so nothing is invented to hide it;

@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { asyncHandler } from '../../middleware/async-handler.js';
 import { validateRequest } from '../../middleware/validation.middleware.js';
-import { requireModulePermission } from '../../middleware/permission.middleware.js';
+import { requireGlobalPermission, requireModulePermission } from '../../middleware/permission.middleware.js';
 import { resolveFirm } from '../../middleware/firm.middleware.js';
 import { authenticate } from '../../middleware/auth.middleware.js';
 import { ok, noContent } from '../../common/http/response.js';
@@ -40,7 +40,7 @@ router.get(
 router.post(
   '/',
   authenticate,
-  requireModulePermission('Firms', 'create'),
+  requireGlobalPermission('Firms', 'create'),
   validateRequest({ body: firmCreateSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     if (await firmRepository.codeExists(req.body.code)) {

@@ -6,10 +6,15 @@
  * Credentials are passed on the command line (or REAL_ADMIN_EMAIL /
  * REAL_ADMIN_PASSWORD / REAL_ADMIN_NAME env vars) and are never stored in the
  * repository. Without --confirm the script only prints what it would do.
+ *
+ * Optional: set SUPER_ADMIN_EMAIL / SUPER_ADMIN_PASSWORD (/ SUPER_ADMIN_NAME) to
+ * also create a separate platform super admin (no firm, access to all firms).
+ * The import wipes every user, so this is how a super admin survives a re-import.
  */
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
 import { env } from '../config/env.js';
 import { importRealFirm } from './real-firm.js';
+import { upsertSuperAdmin } from './super-admin.js';
 import { REAL_FIRM, REAL_PRODUCTS, REAL_SALES, REAL_PURCHASES, REAL_EXPENSES } from './real-firm-data.js';
 
 function arg(name: string): string | undefined {
@@ -35,6 +40,13 @@ async function main() {
   console.log(`Target database: ${dbName}`);
   console.log(`Firm: ${REAL_FIRM.name} (${REAL_FIRM.code}) — ${REAL_PRODUCTS.length} products, ${REAL_SALES.length} sales, ${REAL_PURCHASES.length} purchases, ${REAL_EXPENSES.length} expenses`);
   console.log(`Login: ${email} (${role})`);
+  const superEmail = process.env.SUPER_ADMIN_EMAIL;
+  const superPassword = process.env.SUPER_ADMIN_PASSWORD;
+  if (superEmail && superEmail.trim().toLowerCase() === email.trim().toLowerCase()) {
+    console.error('\nSUPER_ADMIN_EMAIL must be different from the firm login email, otherwise the firm login would see every firm.');
+    process.exit(1);
+  }
+  if (superEmail && superPassword) console.log(`Super admin: ${superEmail} (no firm, all firms)`);
   if (!confirmed) {
     console.log('\nThis DELETES every existing firm, user and record. Re-run with --confirm to proceed.');
     process.exit(0);
@@ -57,6 +69,10 @@ async function main() {
     process.exit(1);
   }
   console.log('\n✓ Import verified: no cross-firm references, account balances reconcile.');
+  if (superEmail && superPassword) {
+    const admin = await upsertSuperAdmin({ email: superEmail, password: superPassword, name: process.env.SUPER_ADMIN_NAME });
+    console.log(`✓ Super admin ready: ${admin.email} (no firm, access to all firms).`);
+  }
   console.log(`\nSign in with ${email} — all old sessions were revoked.`);
   await disconnectDatabase();
 }

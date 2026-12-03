@@ -7,6 +7,8 @@ import {
   Scope,
   hasPermission,
   dataScopeFor,
+  isSuperAdmin,
+  permissionString,
 } from '../common/permissions/index.js';
 import { asyncHandler } from './async-handler.js';
 
@@ -29,6 +31,21 @@ export function requireModulePermission(
       throw AppError.forbidden(`You lack '${action}' permission on module '${module}'`);
     }
     next();
+  });
+}
+
+/**
+ * Enforce a permission on a route that is NOT tied to a firm (e.g. POST /firms).
+ * Super-admin is always allowed, whether or not it belongs to a firm; everyone
+ * else needs the permission in their global (non firm-specific) permissions.
+ */
+export function requireGlobalPermission(module: ModuleName | string, action: Action) {
+  return asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+    const user = req.user as AuthUser | undefined;
+    if (!user) throw AppError.authentication();
+    if (isSuperAdmin(user)) return next();
+    if ((user.permissions ?? []).includes(permissionString(module, action, 'all'))) return next();
+    throw AppError.forbidden(`You lack '${action}' permission on module '${module}'`);
   });
 }
 
