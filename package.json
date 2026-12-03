@@ -18,6 +18,7 @@
     "seed": "tsx src/seed/seed.ts",
     "seed:reset": "tsx src/seed/seed.ts --reset",
     "seed:real": "tsx src/seed/import-real-firm.ts",
+    "admin:super": "tsx src/seed/create-super-admin.ts",
     "openapi:validate": "node scripts/validate-openapi.mjs",
     "test:unit": "vitest run src/tests/unit src/tests/integration/app.smoke.test.ts src/tests/integration/openapi-coverage.test.ts"
   },
