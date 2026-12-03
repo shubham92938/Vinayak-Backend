@@ -128,6 +128,27 @@ describeDb('frontend integration contract', () => {
     expect(explicit.body.data.status).toBe('Paid');
   });
 
+  it('sales-order subsidy is stored and carried over when converting to a sale', async () => {
+    const created = await sa.post(`${F}/sales-orders`, {
+      customerId: 'sva-cust-03',
+      items: [{ productId: 'sva-prod-02', quantity: 1, price: 1000, taxPct: 0 }],
+      farmerType: 'Big Farmer',
+      subsidyRate: 55,
+    });
+    expect(created.status).toBe(201);
+    const so = created.body.data;
+    expect(so.grossTotal).toBe(1000);
+    expect(so.subsidyAmount).toBe(550);
+    expect(so.total).toBe(450);
+    expect((await sa.post(`${F}/sales-orders/${so.id}/confirm`)).status).toBe(200);
+    const sale = await sa.post(`${F}/sales-orders/${so.id}/convert-to-sale`);
+    expect(sale.status).toBe(201);
+    expect(sale.body.data.grossTotal).toBe(1000);
+    expect(sale.body.data.subsidyAmount).toBe(550);
+    expect(sale.body.data.total).toBe(450);
+    expect(sale.body.data.farmerType).toBe('Big Farmer');
+  });
+
   it('advance without advanceAccountId is rejected and leaves no trace', async () => {
     const before = await qty('sva-prod-02');
     const res = await sa.post(`${F}/sales`, { customerId: 'sva-cust-03', items: [{ productId: 'sva-prod-02', quantity: 1 }], advance: 10 });

@@ -39,7 +39,7 @@ describeDb('real firm import', () => {
   });
 
   it('accepts new sales on top of the imported data', async () => {
-    const res = await owner.post(`${F}/sales`, { customerId: 'sva-cust-03', items: [{ productId: 'sva-prod-001', quantity: 2 }] });
+    const res = await owner.post(`${F}/sales`, { customerId: 'sva-cust-003', items: [{ productId: 'sva-prod-001', quantity: 2 }] });
     expect(res.status).toBe(201);
     expect(res.body.data.number).toMatch(/^INV\//);
     expect((await owner.get(`${F}/products/sva-prod-001`)).body.data.quantity).toBe(14);

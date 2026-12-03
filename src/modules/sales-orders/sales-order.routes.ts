@@ -29,6 +29,10 @@ const createSchema = z.object({
   paymentMode: z.string().optional().default('Cash'),
   expectedDelivery: z.string().datetime().optional().or(z.string().optional()),
   notes: z.string().max(2000).optional().default(''),
+  // Farmer subsidy, same semantics as sales: explicit amount wins over the rate.
+  farmerType: z.enum(['Small Farmer', 'Big Farmer']).optional(),
+  subsidyRate: z.number().min(0).max(100).optional(),
+  subsidyAmount: z.number().min(0).optional(),
 });
 
 const fulfillSchema = z.object({

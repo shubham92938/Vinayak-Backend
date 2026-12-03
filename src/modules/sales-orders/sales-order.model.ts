@@ -24,6 +24,10 @@ export interface ISalesOrder extends Document {
   subtotal: number;
   discount: number;
   taxTotal: number;
+  grossTotal: number; // paise, before farmer subsidy
+  farmerType: string | null;
+  subsidyRate: number;
+  subsidyAmount: number; // paise
   total: number;
   advance: number;
   paymentMode: string;
@@ -67,6 +71,10 @@ const salesOrderSchema = new Schema<ISalesOrder>(
     subtotal: { type: Number, default: 0 },
     discount: { type: Number, default: 0 },
     taxTotal: { type: Number, default: 0 },
+    grossTotal: { type: Number, default: 0 },
+    farmerType: { type: String, default: null },
+    subsidyRate: { type: Number, default: 0 },
+    subsidyAmount: { type: Number, default: 0 },
     total: { type: Number, default: 0 },
     advance: { type: Number, default: 0 },
     paymentMode: { type: String, default: 'Cash' },
@@ -93,6 +101,6 @@ export const SalesOrderModel: Model<ISalesOrder> =
   mongoose.models.SalesOrder || mongoose.model<ISalesOrder>('SalesOrder', salesOrderSchema);
 
 export const SALES_ORDER_SER_OPT = {
-  money: ['subtotal', 'discount', 'taxTotal', 'total', 'advance'],
+  money: ['subtotal', 'discount', 'taxTotal', 'grossTotal', 'subsidyAmount', 'total', 'advance'],
   moneyArrays: [{ path: 'items', fields: ['price', 'lineTotal'] }],
 };
