@@ -174,4 +174,17 @@ describeDb('frontend integration contract', () => {
       expect(acc.currentBalance).toBe(acc.openingBalance + (agg[0]?.sum ?? 0));
     }
   });
+
+  it('document numbers use the firm prefix from Settings → Document', async () => {
+    const patched = await sa.patch(F, { numberingSettings: { sale: 'SVA', purchase: 'PUR', salesOrder: 'SO', purchaseOrder: 'PO', quotation: 'QUO' } });
+    expect(patched.status).toBe(200);
+    const res = await sa.post(`${F}/sales`, { customerId: 'sva-cust-03', items: [{ productId: 'sva-prod-02', quantity: 1 }] });
+    expect(res.status).toBe(201);
+    expect(res.body.data.number).toMatch(/^SVA\//);
+    // Invalid prefixes fall back to the default.
+    await sa.patch(F, { numberingSettings: { sale: 'bad prefix!' } });
+    const fallback = await sa.post(`${F}/sales`, { customerId: 'sva-cust-03', items: [{ productId: 'sva-prod-02', quantity: 1 }] });
+    expect(fallback.body.data.number).toMatch(/^INV\//);
+    await sa.patch(F, { numberingSettings: { sale: 'INV', purchase: 'PUR', salesOrder: 'SO', purchaseOrder: 'PO', quotation: 'QUO' } });
+  });
 });

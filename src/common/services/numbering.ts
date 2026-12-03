@@ -1,4 +1,5 @@
 import mongoose, { Schema, Model, ClientSession } from 'mongoose';
+import { FirmModel } from '../../modules/firms/firm.model.js';
 
 interface INumberCounter {
   firmId: string;
@@ -30,6 +31,30 @@ export interface GenerateNumberOptions {
   session?: ClientSession;
 }
 
+/** Document type -> key in `firm.numberingSettings` that may override the prefix. */
+export const NUMBERING_SETTING_KEYS: Record<string, string> = {
+  sale: 'sale',
+  purchase: 'purchase',
+  sales_order: 'salesOrder',
+  purchase_order: 'purchaseOrder',
+  quotation: 'quotation',
+  payment_in: 'paymentIn',
+  payment_out: 'paymentOut',
+  expense: 'expense',
+  fund_transfer: 'fundTransfer',
+};
+
+const PREFIX_PATTERN = /^[A-Za-z0-9-]{1,10}$/;
+
+/** Prefix configured for the firm (Settings → Document), else the default. */
+export async function resolvePrefix(firmId: string, type: string, fallback: string, session?: ClientSession): Promise<string> {
+  const key = NUMBERING_SETTING_KEYS[type];
+  if (!key) return fallback;
+  const firm = await FirmModel.findById(firmId).select('numberingSettings').session(session ?? null).lean();
+  const configured = (firm as any)?.numberingSettings?.[key];
+  return typeof configured === 'string' && PREFIX_PATTERN.test(configured.trim()) ? configured.trim().toUpperCase() : fallback;
+}
+
 /**
  * Atomically generate the next sequential document number for a firm,
  * document type and financial year. Uses a findOneAndUpdate $inc so the
@@ -43,5 +68,6 @@ export async function generateDocumentNumber(opts: GenerateNumberOptions): Promi
   );
   const seq = updated.sequence;
   const padded = String(seq).padStart(5, '0');
-  return `${opts.prefix}/${opts.financialYear}/${padded}`;
+  const prefix = await resolvePrefix(opts.firmId, opts.type, opts.prefix, opts.session);
+  return `${prefix}/${opts.financialYear}/${padded}`;
 }
