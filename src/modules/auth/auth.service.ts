@@ -13,7 +13,7 @@ import {
   refreshCookieOptions,
   REFRESH_COOKIE,
 } from './services/jwt.service.js';
-import { verifyPassword, hashPassword } from './services/password.service.js';
+import { verifyPassword, hashPassword, needsRehash } from './services/password.service.js';
 import { FirmModel } from '../firms/firm.model.js';
 import { UserModel } from '../users/user.model.js';
 
@@ -55,6 +55,8 @@ export async function loginUser(email: string, password: string) {
   if (user.status !== 'active') throw AppError.authentication('Account is inactive or suspended');
 
   user.lastLoginAt = new Date();
+  // Hashes made with an older cost (e.g. 12) are upgraded transparently on a successful login.
+  if (needsRehash(user.passwordHash)) user.passwordHash = await hashPassword(password);
   await user.save();
 
   const authUser = toAuthUser(user);
