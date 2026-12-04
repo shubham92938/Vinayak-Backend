@@ -2,6 +2,8 @@ import { newId } from '../../common/utils/id.js';
 import mongoose, { Schema, Model, Document } from 'mongoose';
 import { baseGlobalFields } from '../../common/models/base.js';
 import { ImageMetaSchema } from '../../common/models/image.js';
+import { WRITE_HOOKS } from '../../common/cache/ttl-cache.js';
+import { userAuthCache } from './auth-cache.js';
 
 export interface IUser extends Document {
   id: string;
@@ -58,5 +60,9 @@ userSchema.index({ firmId: 1, role: 1 });
 userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ firmAccessIds: 1 });
 userSchema.index({ resetPasswordToken: 1 }, { sparse: true });
+
+// Any write to users invalidates the cached auth contexts (role, permissions, status, password).
+for (const hook of WRITE_HOOKS) userSchema.post(hook as any, () => userAuthCache.clear());
+userSchema.post('insertMany', () => userAuthCache.clear());
 
 export const UserModel: Model<IUser> = mongoose.models.User || mongoose.model<IUser>('User', userSchema);

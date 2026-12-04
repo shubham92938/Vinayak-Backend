@@ -44,6 +44,10 @@ const schema = z.object({
   PUBLIC_BASE_URL: z.string().optional(),
   TRUST_PROXY: z.enum(['true', 'false']).default('false'),
   ALLOW_SEED_IN_PRODUCTION: z.enum(['true', 'false']).default('false'),
+  // bcrypt cost for new password hashes (10 is OWASP's minimum; each +1 doubles login CPU time).
+  BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(14).default(10),
+  // How long the signed-in user context is cached in memory (firms: twice this). 0 disables.
+  AUTH_CACHE_TTL_MS: z.coerce.number().int().min(0).max(300_000).optional(),
 });
 
 // In test mode a dummy MongoDB URI is tolerated (tests supply their own).
@@ -77,6 +81,8 @@ const parsed = schema.safeParse({
   PUBLIC_BASE_URL: process.env.PUBLIC_BASE_URL,
   TRUST_PROXY: process.env.TRUST_PROXY,
   ALLOW_SEED_IN_PRODUCTION: process.env.ALLOW_SEED_IN_PRODUCTION,
+  BCRYPT_ROUNDS: process.env.BCRYPT_ROUNDS?.trim() || undefined,
+  AUTH_CACHE_TTL_MS: process.env.AUTH_CACHE_TTL_MS?.trim() || undefined,
 });
 
 if (!parsed.success) {
@@ -88,7 +94,11 @@ if (!parsed.success) {
 
 export type Env = z.infer<typeof schema>;
 
-export const env: Env = parsed.data;
+export const env = {
+  ...parsed.data,
+  // Off in tests so every test sees writes immediately; 30 s otherwise.
+  AUTH_CACHE_TTL_MS: parsed.data.AUTH_CACHE_TTL_MS ?? (parsed.data.NODE_ENV === 'test' ? 0 : 30_000),
+};
 
 // ---- Production hardening: refuse to boot with unsafe settings ----
 if (env.NODE_ENV === 'production') {

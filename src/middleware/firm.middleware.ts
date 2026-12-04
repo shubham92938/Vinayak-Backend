@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../common/http/errors.js';
 import { hasFirmAccess, AuthUser } from '../common/permissions/index.js';
 import { FirmModel } from '../modules/firms/firm.model.js';
+import { firmCache } from '../modules/firms/firm-cache.js';
 import { asyncHandler } from './async-handler.js';
 
 /**
@@ -20,11 +21,16 @@ export const resolveFirm = asyncHandler(async (req: Request, _res: Response, nex
 
   if (!hasFirmAccess(user as AuthUser, firmId)) throw AppError.firmAccessDenied();
 
-  const firm = await FirmModel.findOne({ _id: firmId, isDeleted: false });
-  if (!firm) throw AppError.notFound('Firm not found');
+  let cached = firmCache.get(firmId);
+  if (!cached) {
+    const firm = await FirmModel.findOne({ _id: firmId, isDeleted: false }, { code: 1, name: 1 }).lean();
+    if (!firm) throw AppError.notFound('Firm not found');
+    cached = { id: String(firm._id), code: firm.code, name: firm.name };
+    firmCache.set(firmId, cached);
+  }
 
   req.firmId = firmId;
-  req.firm = { id: String(firm._id), code: firm.code, name: firm.name };
+  req.firm = { ...cached };
   next();
 });
 

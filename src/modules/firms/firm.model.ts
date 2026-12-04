@@ -2,6 +2,8 @@ import { newId } from '../../common/utils/id.js';
 import mongoose, { Schema, Model, Document } from 'mongoose';
 import { baseGlobalFields } from '../../common/models/base.js';
 import { ImageMetaSchema } from '../../common/models/image.js';
+import { WRITE_HOOKS } from '../../common/cache/ttl-cache.js';
+import { firmCache } from './firm-cache.js';
 
 export interface IFirm extends Document {
   id: string;
@@ -57,5 +59,9 @@ const firmSchema = new Schema<IFirm>(
 
 firmSchema.index({ code: 1 }, { unique: true });
 firmSchema.index({ status: 1 });
+
+// Any write to firms invalidates the cached firm lookups (rename, delete...).
+for (const hook of WRITE_HOOKS) firmSchema.post(hook as any, () => firmCache.clear());
+firmSchema.post('insertMany', () => firmCache.clear());
 
 export const FirmModel: Model<IFirm> = mongoose.models.Firm || mongoose.model<IFirm>('Firm', firmSchema);

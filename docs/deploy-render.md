@@ -74,6 +74,8 @@ If the database is empty, load the data from your PC with the Atlas `MONGODB_URI
 | `/api/v1/health` on the frontend URL returns the app's HTML | The `/api/*` rewrite is missing or below the `/*` rule. It must be first. |
 | Login says `Not allowed by CORS` / 500 on POST | `FRONTEND_URL` on the API doesn't exactly match the frontend URL (https, no trailing slash). |
 | Logged out after every refresh | Open the app on the **frontend** URL, not the API URL. `COOKIE_SECURE` must be `true`. |
+| Login takes several seconds every time | Keep `BCRYPT_ROUNDS` at 10 (the default). Old passwords are re-hashed at that cost on their next login, so the second login is faster. |
+| Every page is slow, even when the backend is awake | Put the Atlas cluster in the same region as the Render service (Singapore → AWS `ap-southeast-1`). Each database round trip across regions adds 100+ ms. |
 | Everything is slow for a minute, then fine | The backend was asleep: check that the keep-alive workflow is green and `BACKEND_URL` is right. |
 | `Too many attempts, please try again later` | Login is rate-limited (20 attempts per 15 minutes). Wait 15 minutes. |
 | Images don't load | `PUBLIC_BASE_URL` must be the frontend URL. Uploaded files live in Atlas (GridFS), so they survive redeploys. |

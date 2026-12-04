@@ -5,6 +5,7 @@ import { IUser } from './user.model.js';
 import { userRepository } from './user.repository.js';
 import { hashPassword } from '../auth/services/password.service.js';
 import { ROLES } from '../../common/permissions/index.js';
+import { userAuthCache } from './auth-cache.js';
 
 /** Map a User document into the security context attached to requests. */
 export function toAuthUser(doc: IUser): AuthUser {
@@ -28,18 +29,25 @@ export function toAuthUser(doc: IUser): AuthUser {
 
 /** Load a user by id and build the auth context, enforcing account status. */
 export async function getUserAuthContext(userId: string, tokenIssuedAtSec?: number): Promise<AuthUser> {
-  const doc = await userRepository.findByIdWithSecret(userId);
-  if (!doc) {
-    throw AppError.authentication('Account not found');
+  let ctx = userAuthCache.get(userId);
+  if (!ctx) {
+    const doc = await userRepository.findByIdWithSecret(userId);
+    if (!doc) {
+      throw AppError.authentication('Account not found');
+    }
+    // JSON round trip turns Mongoose arrays/Mixed values into plain data (cloneable, detached from the doc).
+    ctx = { user: JSON.parse(JSON.stringify(toAuthUser(doc))) as AuthUser, status: doc.status, passwordChangedAt: doc.passwordChangedAt ? doc.passwordChangedAt.getTime() : null };
+    userAuthCache.set(userId, ctx);
   }
-  if (doc.status !== 'active') {
+  if (ctx.status !== 'active') {
     throw AppError.authentication('Account is inactive or suspended');
   }
   // Access tokens issued before the last password change are no longer valid.
-  if (tokenIssuedAtSec && doc.passwordChangedAt && tokenIssuedAtSec * 1000 < doc.passwordChangedAt.getTime() - 1000) {
+  if (tokenIssuedAtSec && ctx.passwordChangedAt && tokenIssuedAtSec * 1000 < ctx.passwordChangedAt - 1000) {
     throw AppError.authentication('Session expired, please sign in again');
   }
-  return toAuthUser(doc);
+  // Each request gets its own copy, so nothing can modify the cached entry.
+  return structuredClone(ctx.user);
 }
 
 /** Compute the firm ids a user can access. */
