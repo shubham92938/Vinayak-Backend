@@ -42,12 +42,18 @@ Render normally gives `https://vinayak-erp-api.onrender.com` and `https://vinaya
 
 ## 5. Keep the backend awake
 
-1. GitHub → **Vinayak-Backend** → Settings → Secrets and variables → **Actions** → **Variables** tab → **New repository variable**
-   - Name: `BACKEND_URL`
-   - Value: `https://<your-real-api-host>` (no trailing slash)
-2. GitHub → **Actions** → **keep-alive** → **Run workflow** once to check that it turns green. After that it runs every 5 minutes by itself.
+Use **both** of these. GitHub's scheduler is best effort: 5-minute schedules are often delayed or skipped, so on its own it can let the backend fall asleep.
 
-Optional backup: a free [UptimeRobot](https://uptimerobot.com) HTTP monitor on `https://<your-real-api-host>/health` every 5 minutes. GitHub pauses scheduled workflows in a public repo after 60 days without commits; re-enable it in the Actions tab if that happens.
+**A. cron-job.org (most reliable, free)**
+1. Sign up at [cron-job.org](https://cron-job.org) → **Create cronjob**.
+2. URL: `https://vinayak-erp-api.onrender.com/health`. Schedule: **every 5 minutes**. Save.
+3. Its history should show `200 OK` every 5 minutes.
+
+**B. GitHub keep-alive workflow (backup)**
+- It pings `https://vinayak-erp-api.onrender.com/health` by default; no variable is needed. To ping another URL, set the repository **Variable** `BACKEND_URL`.
+- It runs every 5 minutes and also once whenever the workflow file changes on `main`.
+- GitHub only reliably runs a schedule when a real account (not a bot or app) last changed the cron line. Merge workflow changes yourself with GitHub's **Merge** button, or edit the file in GitHub's web editor.
+- GitHub pauses scheduled workflows in a public repo after 60 days without commits. Re-enable it in the Actions tab if that happens.
 
 One always-on free service uses at most 744 of Render's 750 free hours a month. **Don't run a second free Web Service in the same Render workspace**, or the hours run out and Render suspends both until the next month. Static sites don't use these hours.
 
@@ -76,6 +82,6 @@ If the database is empty, load the data from your PC with the Atlas `MONGODB_URI
 | Logged out after every refresh | Open the app on the **frontend** URL, not the API URL. `COOKIE_SECURE` must be `true`. |
 | Login takes several seconds every time | Keep `BCRYPT_ROUNDS` at 10 (the default). Old passwords are re-hashed at that cost on their next login, so the second login is faster. |
 | Every page is slow, even when the backend is awake | Put the Atlas cluster in the same region as the Render service (Singapore → AWS `ap-southeast-1`). Each database round trip across regions adds 100+ ms. |
-| Everything is slow for a minute, then fine | The backend was asleep: check that the keep-alive workflow is green and `BACKEND_URL` is right. |
+| Everything is slow for a minute, then fine | The backend was asleep. Check the cron-job.org history (should be `200 OK` every 5 minutes) and the keep-alive runs in GitHub Actions. |
 | `Too many attempts, please try again later` | Login is rate-limited (20 attempts per 15 minutes). Wait 15 minutes. |
 | Images don't load | `PUBLIC_BASE_URL` must be the frontend URL. Uploaded files live in Atlas (GridFS), so they survive redeploys. |
